@@ -35,7 +35,7 @@ test('faltam parcelas diminui conforme as faturas vencem', () => {
   assert.equal(C.situacao(x, nu, '2027-01-11').falta.length, 5);
 });
 test('resumo do mês: cartão pela fatura, vale-presente fora', () => {
-  const db = { gastos: [g({ valor: 300, parcelas: 3 }), g({ forma: 'pix', cartao_id: null, primeira_fatura: null, valor: 50 }), g({ forma: 'vale', valor: 20 })],
+  const db = { cartoes: [nu], gastos: [g({ valor: 300, parcelas: 3 }), g({ forma: 'pix', cartao_id: null, primeira_fatura: null, valor: 50 }), g({ forma: 'vale', valor: 20 })],
     entradas: [{ tipo: 'Salário', valor: 1000, data: '2026-12-05' }, { tipo: 'Vale-presente', valor: 300, data: '2026-12-05' }] };
   const d = C.resumoMes(db, M('2026-12')), j = C.resumoMes(db, M('2027-01'));
   assert.deepEqual([d.entrou, d.saiu, d.sobra], [100000, 5000, 95000]);
@@ -65,4 +65,16 @@ test('Casa é a soma dos dois e cada pessoa vê só o que é dela', () => {
   assert.deepEqual(s('Thayná'), { guardado: 20000, corrente: 3000, fatura: 7000, vale: 5000 });
   assert.deepEqual(s('Casa'), { guardado: 130000, corrente: 3000, fatura: 12000, vale: 5500 });
   assert.deepEqual(C.visao(tudo, 'Rafael').cartoes.map((c) => c.id), ['nu', 'novo']);
+});
+test('parcelas já pagas antes de lançar no app não pesam no mês', () => {
+  const cartoes = [{ id: 'nu', fecha: 4, vence: 11 }], criado_em = '2026-12-16T15:00:00+00:00';
+  const db = { cartoes, entradas: [], gastos: [
+    g({ valor: 3815.06, parcelas: 10, primeira_fatura: '2026-12-01', criado_em }),
+    g({ valor: 2500, parcelas: 10, primeira_fatura: '2026-05-01', criado_em }),
+    g({ valor: 400, parcelas: 10, primeira_fatura: '2027-01-01', criado_em }),
+    g({ valor: 53, primeira_fatura: '2027-01-01', criado_em })] };
+  assert.deepEqual(['2026-11', '2026-12', '2027-01', '2027-02'].map((x) => C.resumoMes(db, M(x)).saiu), [0, 0, 72450, 67150]);
+  assert.equal(C.situacao(db.gastos[1], cartoes[0], '2026-12-16').pagas, 8);
+  // fatura que vence depois do lançamento continua contando, mesmo já vencida
+  assert.equal(C.resumoMes({ ...db, gastos: [g({ valor: 400, parcelas: 4, primeira_fatura: '2026-12-01', criado_em: '2026-12-11T15:00:00+00:00' })] }, M('2026-12')).saiu, 10000);
 });

@@ -58,8 +58,15 @@ export function gastosDoMes(db, m) {
 }
 export const faturaDe = (db, cartaoId, m) => gastosDoMes(db, m).filter((x) => x.g.cartao_id === cartaoId);
 
+// Parcela que já tinha vencido quando a compra parcelada foi lançada no app ("já pagas"):
+// foi paga antes do controle começar, então não pesa em nenhum mês.
+function pagaAntesDoApp(db, { g }, m) {
+  if (g.forma !== 'cartao' || g.parcelas < 2) return false;
+  const cartao = db.cartoes.find((c) => c.id === g.cartao_id), lancado = new Date(g.criado_em);
+  return !!cartao && !Number.isNaN(lancado.getTime()) && vencimento(cartao, m) < hojeIso(lancado);
+}
 export function resumoMes(db, m) {
-  const itens = gastosDoMes(db, m), soma = (l) => l.reduce((a, x) => a + x.valor, 0);
+  const itens = gastosDoMes(db, m).filter((x) => !pagaAntesDoApp(db, x, m)), soma = (l) => l.reduce((a, x) => a + x.valor, 0);
   const entradas = db.entradas.filter((e) => e.tipo !== 'Vale-presente' && mesDe(e.data) === m);
   const agrupa = (lista, chave) => {
     const mapa = new Map();

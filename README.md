@@ -17,6 +17,7 @@ O repositório tem só o código. Os dados ficam no Supabase e só são lidos po
 ## Regras de cálculo
 
 - Compra no cartão pesa no mês em que a fatura vence; parcelada, uma parcela por mês.
+- Parcelas já vencidas quando a compra é lançada não pesam em nenhum mês.
 - Compra no dia do fechamento entra na fatura seguinte.
 - Vale-presente é um saldo separado do dinheiro do mês.
 - Ao atualizar o saldo de uma conta, a diferença para o saldo calculado é o rendimento.
