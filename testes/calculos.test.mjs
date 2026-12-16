@@ -28,11 +28,12 @@ test('parcelas somam exatamente o total', () => {
   const ps = C.parcelasDe(g({ valor: 100, parcelas: 3 }));
   assert.deepEqual(ps.map((p) => p.valor), [3334, 3333, 3333]);
 });
-test('faltam parcelas diminui conforme as faturas vencem', () => {
-  const x = g({ valor: 2899, parcelas: 10, primeira_fatura: '2026-09-01' });
-  const s = C.situacao(x, nu, '2026-12-16');
-  assert.equal(s.pagas, 4); assert.equal(s.falta.length, 6); assert.equal(s.valorFalta, 173940);
-  assert.equal(C.situacao(x, nu, '2027-01-11').falta.length, 5);
+test('parcelas: pagas antes do app e quitadas pela fatura', () => {
+  const x = g({ valor: 2899, parcelas: 10, primeira_fatura: '2026-09-01', criado_em: '2026-12-16T12:00:00Z' });
+  const db = { cartoes: [nu], gastos: [x], pagamentos: [], todosPagamentos: [] }, s = C.situacao(db, x);
+  assert.deepEqual([s.pagas, s.falta.length, s.valorFalta], [4, 6, 173940]);
+  const pg = { cartao_id: 'nu', mes: M('2027-01'), quita: true, data: '2027-01-08', criado_em: '2027-01-08T12:00:00Z', valor: 289.9, pessoa: 'Rafael' };
+  assert.equal(C.situacao({ ...db, todosPagamentos: [pg] }, x).falta.length, 5);
 });
 test('resumo do mês: cartão pela fatura, vale-presente fora', () => {
   const db = { cartoes: [nu], gastos: [g({ valor: 300, parcelas: 3 }), g({ forma: 'pix', cartao_id: null, primeira_fatura: null, valor: 50 }), g({ forma: 'vale', valor: 20 })],
@@ -60,7 +61,7 @@ test('Casa é a soma dos dois e cada pessoa vê só o que é dela', () => {
     contas: [ct('a', 'Rafael', 'guardado'), ct('b', 'Thayná', 'guardado'), ct('c', 'Thayná', 'corrente'), ct('d', 'Casal', 'guardado')], movimentos: [mv('a', 100), mv('b', 200), mv('c', 30), mv('d', 1000)],
     gastos: [g({ valor: 50 }), g({ pessoa: 'Thayná', cartao_id: 'it', valor: 70, primeira_fatura: '2026-12-01' }), g({ pessoa: 'Thayná', forma: 'vale', cartao_id: null, valor: 10 })],
     entradas: [{ pessoa: 'Thayná', tipo: 'Vale-presente', valor: 60, data: '2026-12-01' }, { pessoa: 'Rafael', tipo: 'Vale-presente', valor: 5, data: '2026-12-01' }] };
-  const s = (q) => C.saldos(C.visao(tudo, q), '2026-12-16');
+  const s = (q) => C.saldos(tudo, q, '2026-12-16');
   assert.deepEqual(s('Rafael'), { guardado: 10000, corrente: 0, fatura: 5000, vale: 500 });
   assert.deepEqual(s('Thayná'), { guardado: 20000, corrente: 3000, fatura: 7000, vale: 5000 });
   assert.deepEqual(s('Casa'), { guardado: 130000, corrente: 3000, fatura: 12000, vale: 5500 });
@@ -74,7 +75,40 @@ test('parcelas já pagas antes de lançar no app não pesam no mês', () => {
     g({ valor: 400, parcelas: 10, primeira_fatura: '2027-01-01', criado_em }),
     g({ valor: 53, primeira_fatura: '2027-01-01', criado_em })] };
   assert.deepEqual(['2026-11', '2026-12', '2027-01', '2027-02'].map((x) => C.resumoMes(db, M(x)).saiu), [0, 0, 72450, 67150]);
-  assert.equal(C.situacao(db.gastos[1], cartoes[0], '2026-12-16').pagas, 8);
+  assert.equal(C.situacao(db, db.gastos[1]).pagas, 8);
   // fatura que vence depois do lançamento continua contando, mesmo já vencida
   assert.equal(C.resumoMes({ ...db, gastos: [g({ valor: 400, parcelas: 4, primeira_fatura: '2026-12-01', criado_em: '2026-12-11T15:00:00+00:00' })] }, M('2026-12')).saiu, 10000);
+});
+const UID = '11111111-2222-3333-4444-555555555555';
+test('pagamento de fatura: grava, separa dos gastos, baixa a fatura e o saldo', () => {
+  const card = { id: UID, nome: 'Nubank', fecha: 4, vence: 11 }, T = (d) => d + 'T12:00:00Z';
+  const compra = (valor, d) => g({ cartao_id: UID, valor, data: d, criado_em: T(d), primeira_fatura: '2027-01-01' });
+  const paga = (valor, d, quita) => ({ pessoa: 'Rafael', forma: 'debito', valor, data: d, criado_em: T(d), descricao: C.textoPagamento({ cartao_id: UID, mes: M('2027-01'), quita }) });
+  const base = { cartoes: [card], contas: [], movimentos: [], entradas: [{ pessoa: 'Rafael', tipo: 'Salário', valor: 3000, data: '2026-12-20', criado_em: T('2026-12-20') }] };
+  const com = (...x) => C.preparar({ ...base, gastos: [compra(798.15, '2026-12-16'), ...x] });
+  const ver = (db, h) => { const s = C.saldos(db, 'Rafael', h); return [s.corrente, s.fatura]; };
+  assert.deepEqual(ver(com(), '2026-12-16'), [0, 79815]); // salário futuro ainda não conta
+  assert.deepEqual(ver(com(), '2027-01-05'), [300000, 79815]);
+  assert.deepEqual(C.faturasAbertas(com(), card, '2027-01-12').map((f) => [f.mes, f.vencida, f.valor]), [[M('2027-01'), true, 79815], [M('2027-02'), false, 0]]);
+  const pago = com(paga(798.14, '2027-01-08', true)); // centavo de diferença não deixa resto
+  assert.equal(pago.gastos.length, 1);
+  assert.deepEqual(ver(pago, '2027-01-08'), [220186, 0]);
+  assert.equal(C.faturasAbertas(pago, card, '2027-01-08')[0].mes, M('2027-02'));
+  assert.equal(C.resumoMes(pago, M('2027-01')).saiu, 79815); // pagar não conta como gasto de novo
+  assert.deepEqual(ver(com(paga(300, '2027-01-08', false)), '2027-01-08'), [270000, 49815]);
+  // pagou antes de fechar e comprou mais: só a compra nova fica em aberto
+  const antes = com(paga(798.15, '2026-12-28', true), compra(50, '2026-12-30'));
+  assert.deepEqual(ver(antes, '2027-01-02'), [220185, 5000]);
+});
+test('saldo em conta: caixinha, correção de saldo e vale-presente', () => {
+  const r = (o) => ({ pessoa: 'Rafael', criado_em: o.data + 'T10:00:00Z', ...o });
+  const tudo = C.preparar({ cartoes: [], contas: [{ id: 'cx', dono: 'Rafael', tipo: 'guardado' }, { id: 'cc', dono: 'Rafael', tipo: 'corrente' }],
+    entradas: [r({ tipo: 'Salário', valor: 1000, data: '2026-12-05' }), r({ tipo: 'Vale-presente', valor: 99, data: '2026-12-05' })],
+    gastos: [g(r({ forma: 'pix', cartao_id: null, valor: 100, data: '2026-12-06', descricao: 'Feira' })), g(r({ forma: 'vale', cartao_id: null, valor: 9, data: '2026-12-06', descricao: 'x' }))],
+    movimentos: [r({ conta_id: 'cx', tipo: 'saldo', valor: 5000, data: '2026-12-01' }), r({ conta_id: 'cx', tipo: 'guardei', valor: 200, data: '2026-12-07' })] });
+  assert.equal(C.saldoEmConta(tudo, 'Rafael', '2026-12-16').saldo, 70000);
+  tudo.movimentos.push(r({ conta_id: 'cc', tipo: 'saldo', valor: 650, data: '2026-12-10' }));
+  tudo.gastos.push(g(r({ forma: 'debito', cartao_id: null, valor: 50, data: '2026-12-12', descricao: 'Pão' })));
+  assert.equal(C.saldoEmConta(tudo, 'Rafael', '2026-12-16').saldo, 60000);
+  assert.equal(C.saldoEmConta(tudo, 'Thayná', '2026-12-16').saldo, 0);
 });
