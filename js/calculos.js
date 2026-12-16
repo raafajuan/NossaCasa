@@ -102,6 +102,26 @@ export function guardado(db, m) {
   }
   return { total, rendeu, guardou };
 }
+// O que cada opção da entrada enxerga: "Casa" vê tudo; uma pessoa vê só o que é dela.
+// Cartão não tem dono: some da visão de quem nunca comprou nele, se a outra pessoa já comprou.
+export function visao(tudo, quem) {
+  if (quem === 'Casa') return tudo;
+  const minha = (x) => x.pessoa === quem, contas = tudo.contas.filter((c) => c.dono === quem), ids = new Set(contas.map((c) => c.id));
+  return {
+    ...tudo, contas,
+    gastos: tudo.gastos.filter(minha), entradas: tudo.entradas.filter(minha), movimentos: tudo.movimentos.filter((x) => ids.has(x.conta_id)),
+    cartoes: tudo.cartoes.filter((c) => { const g = tudo.gastos.filter((x) => x.cartao_id === c.id); return !g.length || g.some(minha); }),
+  };
+}
+// Os quatro saldos de hoje: guardado, conta corrente, próximas faturas e vale-presente.
+export function saldos(db, hoje) {
+  const soma = (l) => l.reduce((a, x) => a + x, 0), de = (f) => soma(db.contas.filter(f).map((c) => conta(db, c.id).saldo));
+  return {
+    guardado: de((c) => !ehCorrente(c)), corrente: de(ehCorrente),
+    fatura: soma(db.cartoes.map((c) => soma(faturaDe(db, c.id, proximaFatura(c, hoje)).map((x) => x.valor)))),
+    vale: vale(db).saldo,
+  };
+}
 export function vale(db) {
   const recebido = db.entradas.filter((e) => e.tipo === 'Vale-presente').reduce((a, e) => a + cent(e.valor), 0);
   const usado = db.gastos.filter((g) => g.forma === 'vale').reduce((a, g) => a + cent(g.valor), 0);

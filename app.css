@@ -25,6 +25,7 @@ section,.pilha{display:flex;flex-direction:column;gap:10px;min-width:0}
 .icone{width:44px;height:44px;display:grid;place-items:center;flex:none;border-radius:10px}
 .pessoa{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;background:var(--azul)}
 .pessoa.T{background:var(--rosa)}
+.pessoa.C{background:var(--tinta)}
 .pessoa.grande{width:44px;height:44px;font-size:17px}
 .linha{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border-bottom:1px solid var(--linha)}
 .linha .meio{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -71,6 +72,12 @@ section,.pilha{display:flex;flex-direction:column;gap:10px;min-width:0}
 .passo button{width:44px;height:44px;border:1px solid var(--apoio);border-radius:10px;display:grid;place-items:center}
 .cores button{width:44px;height:44px;border-radius:50%;border:3px solid #fff}
 .cores button[aria-pressed=true]{box-shadow:0 0 0 3px var(--tinta)}
+.resumo{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+.resumo caption{text-align:left;color:var(--apoio);padding-bottom:6px}
+.resumo th,.resumo td{padding:11px 0 11px 8px;text-align:right;border-bottom:1px solid var(--linha);font-weight:400}
+.resumo thead th{color:var(--apoio);font-weight:500;padding-top:0}
+.resumo thead th:last-child{color:var(--tinta);font-weight:700}
+.resumo tbody th{text-align:left;padding-left:0;font-weight:600}
 .vazio{background:#fff;border-radius:12px;padding:18px 16px}
 .exemplo{background:var(--amarelo);padding:calc(8px + env(safe-area-inset-top)) 20px 8px;font-size:13.5px}
 nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;display:flex;background:#fff;border-top:1px solid var(--linha);padding:6px 6px calc(8px + env(safe-area-inset-bottom));z-index:2}

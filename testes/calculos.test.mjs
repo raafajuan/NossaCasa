@@ -54,3 +54,15 @@ test('conta corrente não entra no guardado', () => {
   assert.deepEqual(C.guardado(db, M('2026-12')), { total: 100000, rendeu: 0, guardou: 0 });
   assert.equal(C.conta(db, 'k').saldo, 90000);
 });
+test('Casa é a soma dos dois e cada pessoa vê só o que é dela', () => {
+  const ct = (id, dono, tipo) => ({ id, dono, tipo }), mv = (conta_id, valor) => ({ conta_id, tipo: 'saldo', valor, data: '2026-12-01', criado_em: '1' });
+  const tudo = { cartoes: [nu, { id: 'it', fecha: 13, vence: 20 }, { id: 'novo', fecha: 1, vence: 9 }],
+    contas: [ct('a', 'Rafael', 'guardado'), ct('b', 'Thayná', 'guardado'), ct('c', 'Thayná', 'corrente'), ct('d', 'Casal', 'guardado')], movimentos: [mv('a', 100), mv('b', 200), mv('c', 30), mv('d', 1000)],
+    gastos: [g({ valor: 50 }), g({ pessoa: 'Thayná', cartao_id: 'it', valor: 70, primeira_fatura: '2026-12-01' }), g({ pessoa: 'Thayná', forma: 'vale', cartao_id: null, valor: 10 })],
+    entradas: [{ pessoa: 'Thayná', tipo: 'Vale-presente', valor: 60, data: '2026-12-01' }, { pessoa: 'Rafael', tipo: 'Vale-presente', valor: 5, data: '2026-12-01' }] };
+  const s = (q) => C.saldos(C.visao(tudo, q), '2026-12-16');
+  assert.deepEqual(s('Rafael'), { guardado: 10000, corrente: 0, fatura: 5000, vale: 500 });
+  assert.deepEqual(s('Thayná'), { guardado: 20000, corrente: 3000, fatura: 7000, vale: 5000 });
+  assert.deepEqual(s('Casa'), { guardado: 130000, corrente: 3000, fatura: 12000, vale: 5500 });
+  assert.deepEqual(C.visao(tudo, 'Rafael').cartoes.map((c) => c.id), ['nu', 'novo']);
+});
