@@ -48,3 +48,9 @@ test('rendimento é a diferença ao atualizar o saldo', () => {
   assert.deepEqual(C.guardado(db, M('2026-12')), { total: 107050, rendeu: 2050, guardou: 5000 });
   assert.deepEqual(C.guardado(db, M('2026-11')), { total: 100000, rendeu: 0, guardou: 0 });
 });
+test('conta corrente não entra no guardado', () => {
+  const mv = (conta_id, valor, data) => ({ conta_id, tipo: 'saldo', valor, data, criado_em: data });
+  const db = { contas: [{ id: 'c', tipo: 'guardado' }, { id: 'k', tipo: 'corrente' }], movimentos: [mv('c', 1000, '2026-12-01'), mv('k', 500, '2026-12-01'), mv('k', 900, '2026-12-10')] };
+  assert.deepEqual(C.guardado(db, M('2026-12')), { total: 100000, rendeu: 0, guardou: 0 });
+  assert.equal(C.conta(db, 'k').saldo, 90000);
+});

@@ -6,7 +6,7 @@ O repositório tem só o código. Os dados ficam no Supabase e só são lidos po
 
 ## Preparar o banco (uma vez)
 
-1. No Supabase, abra **SQL Editor**, cole o conteúdo de `supabase/migrations/20261216120000_inicial.sql` e clique em **Run**.
+1. No Supabase, abra **SQL Editor**, execute os arquivos de `supabase/migrations/`, na ordem do nome.
 2. Em **Authentication › Users › Add user › Create new user**, crie o usuário `nossacasa@nossacasa.test` com **Auto Confirm User** marcado. A senha no painel é `nossacasa-` seguido da senha curta usada no app.
 3. Em **Authentication › Sign In / Providers**, deixe **Allow new users to sign up** desligado.
 

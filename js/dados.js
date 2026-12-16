@@ -48,6 +48,7 @@ async function rest(caminho, opcoes = {}) {
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { guardar(null); throw new SemLogin('Entre de novo.'); }
   if (j.code === 'PGRST205') throw new Error('As tabelas ainda não existem. Execute o arquivo SQL no Supabase.');
+  if (j.code === 'PGRST204') throw new Error('O banco precisa ser atualizado. Execute o novo arquivo SQL no Supabase.');
   if (j.code === '23505') throw new Error('Já existe um item com esse nome.');
   if (j.code === '23503') throw new Error('Não dá para excluir: há lançamentos usando este item.');
   throw new Error('Não foi possível concluir. ' + (j.message || ''));
@@ -106,7 +107,7 @@ function exemplo() {
   const e = (pessoa, tipo, valor, data) => por('entradas', { pessoa, tipo, descricao: '', valor, data });
   e(T, 'Salário', 4100, d(5)); e(R, 'Salário', 3720, d(5)); e(R, 'Adiantamento', 2480, d(15)); e(T, 'Vale-presente', 300, d(6));
   const c = (nome, dono, rende, ini, dep, taxa) => {
-    const conta_id = por('contas', { nome, dono, rende }), pessoa = dono === T ? T : R; let s = ini;
+    const conta_id = por('contas', { nome, dono, rende, tipo: 'guardado' }), pessoa = dono === T ? T : R; let s = ini;
     por('movimentos', { conta_id, pessoa, tipo: 'saldo', valor: s, data: d(1, 5) });
     for (let i = 4; i >= 0; i--) {
       por('movimentos', { conta_id, pessoa, tipo: 'guardei', valor: dep, data: d(6, i) });
@@ -115,6 +116,8 @@ function exemplo() {
     }
   };
   c('Caixinha Nubank', R, '100% do CDI', 9800, 400, .0085); c('Tesouro Selic', R, 'Selic', 7000, 150, .0086); c('Poupança Itaú', T, 'Poupança', 4200, 200, .0058);
+  const cc = por('contas', { nome: 'Conta corrente Itaú', dono: T, rende: '', tipo: 'corrente' });
+  por('movimentos', { conta_id: cc, pessoa: T, tipo: 'saldo', valor: 1840.5, data: d(10) });
   return db;
 }
 let ex = null;

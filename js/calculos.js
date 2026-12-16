@@ -90,9 +90,12 @@ export function conta(db, contaId, ate = '9999-12-31') {
   });
   return { saldo, historico };
 }
+// Conta corrente é dinheiro do dia a dia: fica fora do total guardado e não rende.
+export const ehCorrente = (c) => c.tipo === 'corrente';
 export function guardado(db, m) {
   let total = 0, rendeu = 0, guardou = 0;
   for (const c of db.contas) {
+    if (ehCorrente(c)) continue;
     const r = conta(db, c.id, diaDoMes(m, 31));
     total += r.saldo;
     for (const h of r.historico) if (mesDe(h.data) === m) { rendeu += h.rendeu; guardou += h.guardou; }
