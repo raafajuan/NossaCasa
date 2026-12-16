@@ -6,8 +6,10 @@ const GUARDA = 'nossacasa.sessao', EXEMPLO = 'nossacasa.exemplo';
 
 // O Supabase exige e-mail e senha de 6 ou mais caracteres. O app monta os dois
 // a partir do usuário e da senha curta que a pessoa digita.
-const email = (u) => u.trim().toLowerCase() + '@nossacasa.test';
-const senhaCompleta = (u, s) => u.trim().toLowerCase() + '-' + s;
+// Também aceita o e-mail e a senha completos, como estão no painel do Supabase.
+const usuario = (u) => u.trim().toLowerCase().replace(/@nossacasa\.test$/, '');
+const email = (u) => usuario(u) + '@nossacasa.test';
+const senhaCompleta = (u, s) => (s.startsWith(usuario(u) + '-') ? s : usuario(u) + '-' + s);
 
 let sessao = null, renovando = null;
 try { sessao = JSON.parse(localStorage.getItem(GUARDA)); } catch { /* sessão ilegível: pede login */ }
@@ -26,6 +28,8 @@ async function token(tipo, corpo) {
   if (!r.ok) {
     if (r.status === 429) throw new Error('Muitas tentativas. Espere um minuto e tente de novo.');
     if (r.status >= 500) throw new Error('O banco não respondeu. Tente de novo em instantes.');
+    if (j.error_code === 'email_not_confirmed') throw new Error('O usuário existe, mas não foi confirmado no Supabase.');
+    if (tipo === 'password' && j.error_code !== 'invalid_credentials') throw new Error('O Supabase recusou o login: ' + (j.msg || r.status));
     throw new SemLogin('Usuário ou senha incorretos.');
   }
   guardar({ acesso: j.access_token, renova: j.refresh_token, vence: Date.now() + j.expires_in * 1000 });
