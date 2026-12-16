@@ -61,10 +61,11 @@ test('Casa é a soma dos dois e cada pessoa vê só o que é dela', () => {
     contas: [ct('a', 'Rafael', 'guardado'), ct('b', 'Thayná', 'guardado'), ct('c', 'Thayná', 'corrente'), ct('d', 'Casal', 'guardado')], movimentos: [mv('a', 100), mv('b', 200), mv('c', 30), mv('d', 1000)],
     gastos: [g({ valor: 50 }), g({ pessoa: 'Thayná', cartao_id: 'it', valor: 70, primeira_fatura: '2026-12-01' }), g({ pessoa: 'Thayná', forma: 'vale', cartao_id: null, valor: 10 })],
     entradas: [{ pessoa: 'Thayná', tipo: 'Vale-presente', valor: 60, data: '2026-12-01' }, { pessoa: 'Rafael', tipo: 'Vale-presente', valor: 5, data: '2026-12-01' }] };
-  const s = (q) => C.saldos(tudo, q, '2026-12-16');
-  assert.deepEqual(s('Rafael'), { guardado: 10000, corrente: 0, fatura: 5000, vale: 500 });
+  const s = (q) => C.saldos(tudo, q, '2026-12-16', M('2026-12'));
+  assert.deepEqual(s('Rafael'), { guardado: 10000, corrente: 0, fatura: 0, vale: 500 });
   assert.deepEqual(s('Thayná'), { guardado: 20000, corrente: 3000, fatura: 7000, vale: 5000 });
-  assert.deepEqual(s('Casa'), { guardado: 130000, corrente: 3000, fatura: 12000, vale: 5500 });
+  assert.deepEqual(s('Casa'), { guardado: 130000, corrente: 3000, fatura: 7000, vale: 5500 });
+  assert.equal(C.saldos(tudo, 'Rafael', '2026-12-16', M('2027-01')).fatura, 5000); // só aparece em janeiro
   assert.deepEqual(C.visao(tudo, 'Rafael').cartoes.map((c) => c.id), ['nu', 'novo']);
 });
 test('parcelas já pagas antes de lançar no app não pesam no mês', () => {
@@ -86,7 +87,7 @@ test('pagamento de fatura: grava, separa dos gastos, baixa a fatura e o saldo', 
   const paga = (valor, d, quita) => ({ pessoa: 'Rafael', forma: 'debito', valor, data: d, criado_em: T(d), descricao: C.textoPagamento({ cartao_id: UID, mes: M('2027-01'), quita }) });
   const base = { cartoes: [card], contas: [], movimentos: [], entradas: [{ pessoa: 'Rafael', tipo: 'Salário', valor: 3000, data: '2026-12-20', criado_em: T('2026-12-20') }] };
   const com = (...x) => C.preparar({ ...base, gastos: [compra(798.15, '2026-12-16'), ...x] });
-  const ver = (db, h) => { const s = C.saldos(db, 'Rafael', h); return [s.corrente, s.fatura]; };
+  const ver = (db, h) => { const s = C.saldos(db, 'Rafael', h, M('2027-01')); return [s.corrente, s.fatura]; };
   assert.deepEqual(ver(com(), '2026-12-16'), [0, 79815]); // salário futuro ainda não conta
   assert.deepEqual(ver(com(), '2027-01-05'), [300000, 79815]);
   assert.deepEqual(C.faturasAbertas(com(), card, '2027-01-12').map((f) => [f.mes, f.vencida, f.valor]), [[M('2027-01'), true, 79815], [M('2027-02'), false, 0]]);
@@ -111,4 +112,17 @@ test('saldo em conta: caixinha, correção de saldo e vale-presente', () => {
   tudo.gastos.push(g(r({ forma: 'debito', cartao_id: null, valor: 50, data: '2026-12-12', descricao: 'Pão' })));
   assert.equal(C.saldoEmConta(tudo, 'Rafael', '2026-12-16').saldo, 60000);
   assert.equal(C.saldoEmConta(tudo, 'Thayná', '2026-12-16').saldo, 0);
+});
+test('recorrente entra todo mês até o cancelamento', () => {
+  const card = { id: UID, fecha: 4, vence: 11 }, criado_em = '2026-12-16T12:00:00Z';
+  const db = (fim, ...x) => C.preparar({ cartoes: [card], contas: [], movimentos: [], entradas: [], gastos: [g({ cartao_id: UID, valor: 59.99, descricao: C.textoRecorrente('Academia', fim), criado_em }), ...x] });
+  const em = (d) => ['2026-12', '2027-01', '2027-02', '2028-06'].map((m) => C.resumoMes(d, M(m)).saiu);
+  assert.deepEqual(em(db(null)), [0, 5999, 5999, 5999]);
+  assert.deepEqual(em(db(M('2027-01'))), [0, 5999, 0, 0]);
+  assert.equal(db(null).gastos[0].descricao, 'Academia');
+  const pg = { pessoa: 'Rafael', forma: 'debito', valor: 59.99, data: '2027-01-10', criado_em: '2027-01-10T12:00:00Z', descricao: C.textoPagamento({ cartao_id: UID, mes: M('2027-01'), quita: true }) };
+  assert.deepEqual(C.faturasAbertas(db(null, pg), card, '2027-01-12').map((f) => [f.mes, f.valor]), [[M('2027-02'), 5999]]);
+  assert.deepEqual(C.faturasAbertas(db(null), card, '2027-02-12').map((f) => f.vencida), [true, true, false]);
+  const d = db(null), lista = (m, h) => C.cobrancaNoMes(d, d.gastos[0], M(m), h)?.data;
+  assert.deepEqual([lista('2026-11', '2027-01-20'), lista('2026-12', '2027-01-20'), lista('2027-01', '2027-01-20'), lista('2027-01', '2027-01-10')], [undefined, '2026-12-16', '2027-01-16', undefined]);
 });

@@ -104,6 +104,7 @@ function exemplo() {
   g(T, 'Pão e café', 18.5, 'Alimentação', 'Padaria', hoje); g(T, 'Feira', 86, 'Alimentação', 'Mercado', d(12), 'debito'); g(R, 'Gasolina', 180, 'Transporte', 'Combustível', d(9)); g(T, 'Farmácia', 64.9, 'Saúde', 'Farmácia', d(14), 'debito');
   g(R, 'Mercado do mês', 612.35, 'Alimentação', 'Mercado', d(20, 1), ...k(nu, 1, 0)); g(R, 'Almoço de domingo', 92, 'Alimentação', 'Restaurante', d(14), ...k(nu, 1, 1)); g(R, 'Mercado', 214.7, 'Alimentação', 'Mercado', hoje, ...k(nu, 1, 1));
   g(R, 'Geladeira', 2899, 'Casa', 'Eletrodomésticos', d(12, 4), ...k(nu, 10, -3)); g(R, 'Tênis', 359.7, 'Vestuário', 'Calçados', hoje, ...k(nu, 3, 1)); g(T, 'Sofá', 4188, 'Casa', 'Móveis', d(20, 9), ...k(it, 12, -8)); g(R, 'Pneus', 1260, 'Transporte', 'Manutenção', d(2, 1), ...k(it, 6, 0));
+  g(R, '[rec] Academia', 59.99, 'Saúde', 'Consultas', d(10), ...k(nu, 1, 1)); g(T, '[rec] Plano do celular', 35, 'Moradia', 'Internet', d(12), ...k(it, 1, 1));
   g(T, 'Presente da sobrinha', 120, 'Lazer', 'Presentes', d(13), 'vale');
   const e = (pessoa, tipo, valor, data) => por('entradas', { pessoa, tipo, descricao: '', valor, data });
   e(T, 'Salário', 4100, d(5)); e(R, 'Salário', 3720, d(5)); e(R, 'Adiantamento', 2480, d(15)); e(T, 'Vale-presente', 300, d(6));
