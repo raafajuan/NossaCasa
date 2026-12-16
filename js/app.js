@@ -140,7 +140,7 @@ const telas = {
 
   mes() {
     const m = S.mes, atual = C.mesDe(hoje()), r = C.resumoMes(db, m), maior = r.categorias[0]?.valor || 1;
-    const rotulo = r.sobra < 0 ? 'Faltam' : m === atual ? 'Sobra até agora' : m > atual ? 'Sobra prevista' : 'Sobrou';
+    const rotulo = r.sobra < 0 ? 'Gastos acima do que entrou' : m === atual ? 'Sobra até agora' : m > atual ? 'Sobra prevista' : 'Sobrou';
     const uso = r.entrou ? Math.min(100, (r.saiu / r.entrou) * 100) : r.saiu ? 100 : 0;
     const trocar = `<button data-a="trocar" aria-label="Mostrando ${pessoa}. Trocar" style="margin-left:8px">${bolinha(pessoa, 'grande')}</button>`;
     return `<main><div class="entre"><h1>${inicial(C.nomeMes(m, atual))}</h1>${trocaMes(trocar)}</div>
