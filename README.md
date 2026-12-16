@@ -19,6 +19,8 @@ O repositório tem só o código. Os dados ficam no Supabase e só são lidos po
 - Compra no cartão pesa no mês em que a fatura vence; parcelada, uma parcela por mês.
 - Parcelas já vencidas quando a compra é lançada não pesam em nenhum mês.
 - Compra no dia do fechamento entra na fatura seguinte.
+- Saldo em conta sobe com as entradas e desce com Pix, débito, dinheiro, faturas pagas e o que vai para a caixinha.
+- Pagamento de fatura fica na tabela `gastos` com a descrição `[fatura:cartão:mês:quita]` e não conta como gasto de novo.
 - Vale-presente é um saldo separado do dinheiro do mês.
 - Ao atualizar o saldo de uma conta, a diferença para o saldo calculado é o rendimento.
 

@@ -2,7 +2,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { hojeIso, mesDe, diaDoMes, mesIso } from './calculos.js';
 
 export const TABELAS = ['categorias', 'subcategorias', 'cartoes', 'contas', 'gastos', 'entradas', 'movimentos'];
-const GUARDA = 'nossacasa.sessao', EXEMPLO = 'nossacasa.exemplo';
+const GUARDA = 'nossacasa.sessao', EXEMPLO = 'nossacasa.exemplo2';
 
 // O Supabase exige e-mail e senha de 6 ou mais caracteres. O app monta os dois
 // a partir do usuário e da senha curta que a pessoa digita.
@@ -89,7 +89,8 @@ function exemplo() {
   const hoje = hojeIso(), m = mesDe(hoje), d = (dia, menos = 0) => { const x = diaDoMes(m - menos, dia); return x > hoje ? hoje : x; };
   const db = Object.fromEntries(TABELAS.map((t) => [t, []]));
   let n = 0;
-  const por = (t, o) => { const x = { id: id(), criado_em: String(n++).padStart(6, '0'), ...o }; db[t].push(x); return x.id; };
+  const agora = Date.now() - 60000;
+  const por = (t, o) => { const x = { id: id(), criado_em: new Date(agora + n++).toISOString(), ...o }; db[t].push(x); return x.id; };
   const cat = {}, sub = {};
   for (const [nome, subs] of Object.entries({ 'Alimentação': ['Mercado', 'Padaria', 'Restaurante'], Moradia: ['Aluguel', 'Luz', 'Internet'], Transporte: ['Combustível', 'Manutenção'], Casa: ['Eletrodomésticos', 'Móveis'], 'Saúde': ['Farmácia', 'Consultas'], Lazer: ['Passeios', 'Streaming', 'Presentes'], 'Vestuário': ['Roupas', 'Calçados'] })) {
     cat[nome] = por('categorias', { nome });
