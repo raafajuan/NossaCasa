@@ -24,16 +24,16 @@ const I = {
 
 const hoje = () => C.hojeIso();
 let loja = nuvem, tudo = null, db = null, pessoa = null, ocupado = false;
-const S = { tela: 'mes', mes: C.mesDe(hoje()), aberta: null, fatura: null, conta: null, filtro: 'todos', busca: '', usuario: '', senhaNova: false, editCartao: null, editConta: null, pagar: null, rolar: null };
+const S = { tela: 'mes', mes: C.mesDe(hoje()), aberta: null, fatura: null, conta: null, filtro: 'todos', busca: '', usuario: '', senhaNova: false, editCartao: null, editConta: null, pagar: null, cancelar: null, rolar: null };
 let F = formNovo();
 
 function formNovo(tipo = 'gasto') {
-  return { tipo, id: null, valor: '', desc: '', forma: null, n: 1, pagas: 0, primeira: null, cat: null, sub: null, data: hoje(), entrada: 'Salário', conta: null, mov: 'guardei', aporte: '', quem: null };
+  return { tipo, id: null, valor: '', desc: '', forma: null, n: 1, pagas: 0, primeira: null, cat: null, sub: null, data: hoje(), entrada: 'Salário', conta: null, mov: 'guardei', aporte: '', quem: null, rec: false, fim: null };
 }
 const acha = (t, id) => db[t].find((x) => x.id === id);
 const nome = (t, id, vazio = 'Sem categoria') => acha(t, id)?.nome ?? vazio;
 const bolinha = (p, grande = '') => `<span class="pessoa ${{ 'Thayná': 'T', Casa: 'C' }[p] || ''} ${grande}" role="img" aria-label="${esc(p)}">${esc(p[0])}</span>`;
-const formaDe = (g) => (g.forma === 'cartao' ? nome('cartoes', g.cartao_id, 'Cartão') + (g.parcelas > 1 ? `, ${g.parcelas}x` : '') : FORMAS[g.forma]);
+const formaDe = (g) => (g.forma === 'cartao' ? nome('cartoes', g.cartao_id, 'Cartão') + (g.recorrente ? ', recorrente' : g.parcelas > 1 ? `, ${g.parcelas}x` : '') : FORMAS[g.forma]);
 const catDe = (g) => nome('categorias', g.categoria_id) + (acha('subcategorias', g.subcategoria_id) ? ', ' + nome('subcategorias', g.subcategoria_id) : '');
 const dataCurta = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
 const inicial = (s) => s[0].toUpperCase() + s.slice(1);
@@ -61,6 +61,7 @@ function primeiraFatura(cartao) {
 }
 function previa(cartao) {
   const total = C.lerValor(F.valor) || 0, ini = primeiraFatura(cartao), ref = C.mesDe(hoje());
+  if (F.rec) return `<div class="p16" style="padding-top:0"><b>${C.reais(total)} todo mês</b><div class="apoio">A partir da fatura de ${C.nomeMes(ini, ref)}${F.fim == null ? ', até você cancelar' : `, última cobrança em ${C.nomeMes(F.fim, ref)}`}.</div></div>`;
   const ps = C.parcelasDe({ valor: total / 100, parcelas: F.n, primeira_fatura: C.mesIso(ini) });
   const pagas = Math.min(F.pagas, F.n), de = ini + pagas, ate = ini + F.n - 1;
   let txt = `Faltam ${F.n - pagas}, de ${C.nomeMes(de, ate)} a ${C.nomeMes(ate, ref)}`;
@@ -70,22 +71,22 @@ function previa(cartao) {
   return `${canhotos(F.n, pagas)}<div class="p16"><b>${F.n === 1 ? `${C.reais(total)} à vista` : `${F.n}x de ${C.reais(ps[F.n - 1].valor)}`}</b><div class="apoio">${txt}</div></div>`;
 }
 // x: item de uma fatura (mostra a parcela); sem x: lançamento inteiro.
-const linhaGasto = (g, x) => `<button class="linha" data-a="editGasto" data-v="${g.id}">${bolinha(g.pessoa)}<span class="meio"><b class="forte">${esc(g.descricao)}</b><br><span class="menor apoio">${esc(catDe(g))}</span></span><span class="direita"><b class="forte">${C.reais(x ? x.valor : C.cent(g.valor))}</b><br><span class="menor apoio">${esc(x ? (g.parcelas > 1 ? `${x.parcela} de ${g.parcelas}` : 'À vista') : formaDe(g))}</span></span></button>`;
+const linhaGasto = (g, x) => `<button class="linha" data-a="editGasto" data-v="${g.id}">${bolinha(g.pessoa)}<span class="meio"><b class="forte">${esc(g.descricao)}</b><br><span class="menor apoio">${esc(catDe(g))}</span></span><span class="direita"><b class="forte">${C.reais(x ? x.valor : C.cent(g.valor))}</b><br><span class="menor apoio">${esc(x ? (g.parcelas > 1 ? `${x.parcela} de ${g.parcelas}` : g.recorrente ? 'Recorrente' : 'À vista') : formaDe(g))}</span></span></button>`;
 const linhaEntrada = (e) => `<button class="linha" data-a="editEntrada" data-v="${e.id}">${bolinha(e.pessoa)}<span class="meio"><b class="forte">${esc(e.tipo)}</b>${e.descricao ? `<br><span class="menor apoio">${esc(e.descricao)}</span>` : ''}</span><span class="direita"><b class="forte" style="color:var(--azul)">+ ${C.reais(C.cent(e.valor))}</b><br><span class="menor apoio">${dataCurta(e.data)}</span></span></button>`;
 
 function resumo() {
-  const h = hoje(), colunas = pessoa === CASA ? [...PESSOAS, CASA] : [pessoa], v = colunas.map((p) => C.saldos(tudo, p, h)), n = (c) => C.reais(c).slice(3);
+  const h = hoje(), colunas = pessoa === CASA ? [...PESSOAS, CASA] : [pessoa], v = colunas.map((p) => C.saldos(tudo, p, h, S.mes)), n = (c) => C.reais(c).slice(3);
   const linhas = { guardado: 'Caixinhas', corrente: 'Saldo em conta', fatura: 'Cartão de crédito', vale: 'Vale-presente' };
   const doCasal = pessoa === CASA && ['guardado', 'corrente'].some((k) => v[2][k] !== v[0][k] + v[1][k]);
-  return `<section><table class="resumo"><caption>Hoje, em reais</caption>${pessoa === CASA ? `<thead><tr><td></td>${colunas.map((p) => `<th scope="col">${p}</th>`).join('')}</tr></thead>` : ''}
+  return `<section><table class="resumo"><caption>Em reais</caption>${pessoa === CASA ? `<thead><tr><td></td>${colunas.map((p) => `<th scope="col">${p}</th>`).join('')}</tr></thead>` : ''}
     <tbody>${Object.entries(linhas).map(([k, t]) => `<tr><th scope="row">${t}</th>${v.map((x, i) => `<td>${i === v.length - 1 ? `<b>${n(x[k])}</b>` : n(x[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>
-    <p class="apoio menor">Cartão de crédito é a soma das faturas em aberto.${doCasal ? ' A coluna Casa também inclui as contas do casal.' : ''}</p></section>`;
+    <p class="apoio menor">Cartão de crédito é o que falta pagar das faturas que vencem em ${C.nomeMes(S.mes, C.mesDe(h))}. Os outros saldos são de hoje.${doCasal ? ' A coluna Casa também inclui as contas do casal.' : ''}</p></section>`;
 }
 
 function listaGastos() {
   const limpa = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), q = limpa(S.busca.trim());
   const tudo = [
-    ...db.gastos.map((g) => ({ x: g, html: linhaGasto, txt: `${g.descricao} ${catDe(g)} ${formaDe(g)} ${g.pessoa}` })),
+    ...db.gastos.map((g) => (g.recorrente ? C.cobrancaNoMes(db, g, S.mes, hoje()) : g)).filter(Boolean).map((g) => ({ x: g, html: linhaGasto, txt: `${g.descricao} ${catDe(g)} ${formaDe(g)} ${g.pessoa}` })),
     ...db.entradas.map((e) => ({ x: e, html: linhaEntrada, txt: `${e.tipo} ${e.descricao} ${e.pessoa}` })),
   ].filter((l) => C.mesDe(l.x.data) === S.mes && limpa(l.txt).includes(q))
     .sort((a, b) => b.x.data.localeCompare(a.x.data) || String(b.x.criado_em).localeCompare(String(a.x.criado_em)));
@@ -112,7 +113,7 @@ function formCartao(sempre = false) {
 }
 function formPagar() {
   const p = S.pagar, saldo = pessoa === CASA ? '' : `<p class="apoio">Saldo em conta hoje: ${C.reais(C.saldoEmConta(tudo, pessoa, hoje()).saldo)}</p>`;
-  const deQuem = p.pessoa || (pessoa === CASA ? null : pessoa), dividida = new Set(tudo.gastos.filter((g) => g.cartao_id === p.cartao_id && C.parcelasDe(g).some((x) => x.mes === p.mes)).map((g) => g.pessoa)).size > 1;
+  const deQuem = p.pessoa || (pessoa === CASA ? null : pessoa), dividida = new Set(C.faturaDe(tudo, p.cartao_id, p.mes).map((x) => x.g.pessoa)).size > 1;
   return `<form data-s="pagar" class="cartao-branco p16 pilha" style="gap:16px"><h2>${p.id ? 'Editar pagamento' : 'Pagar fatura'} de ${C.nomeMes(p.mes)}</h2>${saldo}
     ${dividida ? '<p class="apoio">Esta fatura tem compras dos dois. O valor abaixo é da fatura inteira.</p>' : ''}
     <label class="campo"><span>Valor pago</span><input name="valor" inputmode="decimal" autocomplete="off" value="${esc(p.valor)}" required></label>
@@ -184,11 +185,11 @@ const telas = {
     const quem = F.quem || pessoa, escolhe = F.tipo !== 'guardado' && (F.id || pessoa === CASA), cartao = acha('cartoes', F.forma), corrente = F.tipo === 'guardado' && acha('contas', F.conta)?.tipo === 'corrente';
     if (corrente) F.mov = 'saldo';
     const cats = db.categorias.map((c) => [c.id, c.nome]), subs = db.subcategorias.filter((s) => s.categoria_id === F.cat).map((s) => [s.id, s.nome]);
-    const rotulo = F.tipo === 'gasto' ? 'Valor total' : F.tipo === 'guardado' && F.mov === 'saldo' ? 'Saldo de hoje' : 'Valor';
+    const rotulo = F.tipo === 'gasto' ? (F.rec && cartao ? 'Valor por mês' : 'Valor total') : F.tipo === 'guardado' && F.mov === 'saldo' ? 'Saldo de hoje' : 'Valor';
     const partes = {
       gasto: () => `<label class="campo"><span class="rotulo">O que foi</span><input data-i="desc" maxlength="120" autocomplete="off" placeholder="Tênis, mercado, farmácia" value="${esc(F.desc)}"></label>
         <section><h2>Como pagou</h2><div class="opcoes">${opcoes([...db.cartoes.map((c) => [c.id, c.nome]), ...Object.entries(FORMAS)], F.forma, 'forma')}<button type="button" class="nova" data-a="novoCartao">Novo cartão</button></div></section>
-        ${cartao ? `<div class="cartao-branco"><div class="p16 pilha">${passo('Parcelas', F.n, 'n')}${F.n > 1 ? passo('Já pagas', F.pagas, 'pagas') : ''}</div><div id="parcelas">${previa(cartao)}</div></div>` : ''}
+        ${cartao ? `<div class="cartao-branco"><div class="p16 pilha">${F.id && F.rec ? '' : `<div class="opcoes">${opcoes([['uma', 'Compra'], ['rec', 'Recorrente']], F.rec ? 'rec' : 'uma', 'rec')}</div>`}${F.rec ? '' : passo('Parcelas', F.n, 'n') + (F.n > 1 ? passo('Já pagas', F.pagas, 'pagas') : '')}</div><div id="parcelas">${previa(cartao)}</div></div>` : ''}
         <section><h2>Categoria</h2><div class="opcoes">${opcoes(cats, F.cat, 'cat')}<a class="link" href="#categorias" style="padding:0 8px">Criar categoria</a></div></section>
         ${subs.length ? `<section><h2>Subcategoria</h2><div class="opcoes">${opcoes(subs, F.sub, 'sub')}</div></section>` : ''}`,
       entrada: () => `<section><h2>O que entrou</h2><div class="opcoes">${opcoes(TIPOS.map((t) => [t, t]), F.entrada, 'entrada')}</div></section>
@@ -206,6 +207,7 @@ const telas = {
     ${partes[F.tipo]()}
     ${escolhe ? `<section><h2>De quem é</h2><div class="opcoes">${opcoes(PESSOAS.map((p) => [p, p]), quem, 'deQuem')}</div></section>` : ''}
     <label class="campo"><span class="rotulo">Quando</span><input type="date" data-i="data" value="${esc(F.data)}"></label>
+    ${F.id && F.rec ? '<p class="apoio">Se mudar o valor, o novo vale a partir da próxima fatura em aberto. Para parar a cobrança, use Cancelar em Cartões.</p>' : ''}
     <button class="botao">Salvar</button>
     ${F.id ? '<button type="button" class="botao apagar" data-a="apagarLanc">Excluir</button><button type="button" class="link" data-a="cancelar">Cancelar</button>' : ''}</form></main>`;
   },
@@ -227,11 +229,20 @@ const telas = {
       ${pagando ? formPagar() : f.valor ? `<div class="entre" style="padding:4px 16px"><span class="apoio menor">${f.valor < total ? `Faltam ${C.reais(f.valor)} de ${C.reais(total)}` : f.vencida ? 'Sem pagamento registrado' : ''}</span><button class="link" data-a="pagar" data-v="${id}">Pagar fatura</button></div>` : ''}
       ${aberta ? `<div style="padding:2px 16px 12px">${itens.map((x) => linhaGasto(x.g, x)).join('') || '<p class="apoio" style="padding-top:12px">Nenhuma compra nesta fatura.</p>'}</div>` : ''}</div>`;
     };
+    const aberta = (g) => C.faturasAbertas(db, acha('cartoes', g.cartao_id), h).at(-1).mes;
+    const recorrentes = db.gastos.filter((g) => g.recorrente && lista.some((c) => c.id === g.cartao_id) && (g.fim == null || g.fim >= aberta(g))).sort((a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR'));
+    const recorrente = (g) => {
+      const m = Math.max(aberta(g), C.mesDe(g.primeira_fatura)), meses = [m - 1, m, m + 1].filter((k) => k >= C.mesDe(g.primeira_fatura));
+      return `<div style="border-bottom:1px solid var(--linha)"><button class="linha" style="border:0;padding-bottom:0" data-a="editGasto" data-v="${g.id}">${bolinha(g.pessoa)}<span class="meio"><b class="forte">${esc(g.descricao)}</b><br><span class="menor apoio">${esc(catDe(g))}</span></span><span class="direita"><b class="forte">${C.reais(C.cent(g.valor))}</b><br><span class="menor apoio">${esc(nome('cartoes', g.cartao_id))}</span></span></button>
+      <div class="entre" style="padding-left:36px"><span class="menor apoio">${g.fim == null ? 'Todo mês' : `Cancelado, última cobrança em ${C.nomeMes(g.fim, C.mesDe(h))}`}</span><button class="link" data-a="${g.fim == null ? 'cancelarRec' : 'reativar'}" data-v="${g.id}" aria-label="${g.fim == null ? 'Cancelar' : 'Reativar'} ${esc(g.descricao)}">${g.fim == null ? 'Cancelar' : 'Reativar'}</button></div>
+      ${S.cancelar === g.id ? `<form data-s="cancelar" class="pilha" style="padding:4px 0 16px 36px"><label class="campo"><span>Última fatura com a cobrança</span><select name="fim">${meses.map((k) => `<option value="${k}" ${k === m ? 'selected' : ''}>${inicial(C.nomeMes(k))} de ${Math.floor(k / 12)}</option>`).join('')}</select></label><p class="apoio menor">Depois dela, o valor não aparece mais. Lembre de cancelar também com a empresa.</p><button class="botao">Cancelar recorrência</button><button type="button" class="link" data-a="fechaForm">Voltar</button></form>` : ''}</div>`;
+    };
     const pagas = db.pagamentos.filter((x) => lista.some((c) => c.id === x.cartao_id)).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 6);
     return `<main><h1>Cartões</h1>${db.cartoes.length > 1 ? `<div class="opcoes">${opcoes([['todos', 'Todos'], ...db.cartoes.map((c) => [c.id, c.nome])], S.filtro, 'filtro')}</div>` : ''}
     <section><h2>Faturas</h2>${lista.flatMap((c) => C.faturasAbertas(db, c, h).map((f) => fatura(c, f))).join('')}</section>
     ${S.pagar?.id ? formPagar() : ''}
     ${pagas.length ? `<section style="gap:0"><h2>Faturas pagas</h2>${pagas.map((x) => linhaExtrato({ tipo: 'pagamento', x, data: x.data, valor: -C.cent(x.valor) })).join('')}</section>` : ''}
+    <section style="gap:0"><h2>Recorrentes</h2>${recorrentes.map(recorrente).join('')}<p class="apoio menor" style="padding-top:8px">${recorrentes.length ? `Somam ${C.reais(recorrentes.filter((g) => g.fim == null).reduce((a, g) => a + C.cent(g.valor), 0))} por mês.` : 'Academia, internet e outros gastos fixos no cartão. Ao lançar, escolha o cartão e toque em Recorrente.'}</p></section>
     <section style="gap:12px"><div><h2>Parcelas que ainda faltam</h2><div class="numero medio">${C.reais(compras.reduce((a, x) => a + x.s.valorFalta, 0))}</div></div>
     ${meses.length ? `<div class="grafico">${meses.map(([m, v]) => `<div><b>${Math.round(v / 100).toLocaleString('pt-BR')}</b><i style="height:${(v / maior) * 84}px"></i><span class="apoio">${C.nomeMes(m).slice(0, 3)}</span></div>`).join('')}</div>` : ''}</section>
     ${compras.length ? `<section style="gap:14px"><h2>Compras parceladas</h2>${compras.map(({ g, s }) => `<button class="cartao-branco" data-a="editGasto" data-v="${g.id}"><div class="p16" style="padding-bottom:12px"><div class="entre" style="font-size:16px;font-weight:700"><span>${esc(g.descricao)}</span><span>${C.reais(s.falta.at(-1).valor)} por mês</span></div><div class="entre menor apoio"><span>${esc(catDe(g))}</span><span>${esc(nome('cartoes', g.cartao_id))}</span></div></div>
@@ -296,7 +307,7 @@ function rota() {
   if (nova !== S.tela) {
     if (nova === 'categorias') S.volta = S.tela;
     S.aberta = null;
-    if (nova !== 'cartoes') { S.editCartao = null; S.pagar = null; }
+    if (nova !== 'cartoes') { S.editCartao = null; S.pagar = null; S.cancelar = null; }
     if (nova !== 'guardado') S.editConta = null;
     if (F.id && !['lancar', 'categorias'].includes(nova)) F = formNovo();
   }
@@ -343,6 +354,7 @@ const acoes = {
   tipo: (v) => { F.tipo = v; desenhar(); },
   forma: (v) => { F.forma = v; F.primeira = null; desenhar(); },
   cat: (v) => { F.cat = v; F.sub = null; desenhar(); },
+  rec: (v) => { F.rec = v === 'rec'; if (F.rec) { F.n = 1; F.pagas = 0; } desenhar(); },
   sub: (v) => { F.sub = F.sub === v ? null : v; desenhar(); },
   entrada: (v) => { F.entrada = v; desenhar(); },
   mov: (v) => { F.mov = v; desenhar(); },
@@ -354,7 +366,7 @@ const acoes = {
   cancelar: () => { F = formNovo(); history.back(); },
   editGasto: (v) => {
     const g = acha('gastos', v), c = acha('cartoes', g.cartao_id);
-    F = { ...formNovo(), id: g.id, quem: g.pessoa, valor: emTexto(g.valor), desc: g.descricao, forma: g.cartao_id || g.forma, n: g.parcelas, pagas: c ? C.situacao(db, g).pagas : 0, primeira: c ? C.mesDe(g.primeira_fatura) : null, cat: g.categoria_id, sub: g.subcategoria_id, data: g.data };
+    F = { ...formNovo(), id: g.id, quem: g.pessoa, valor: emTexto(g.valor), desc: g.descricao, forma: g.cartao_id || g.forma, n: g.parcelas, pagas: c ? C.situacao(db, g).pagas : 0, primeira: c ? C.mesDe(g.primeira_fatura) : null, cat: g.categoria_id, sub: g.subcategoria_id, data: g.data, rec: !!g.recorrente, fim: g.fim ?? null };
     ir('lancar');
   },
   editEntrada: (v) => {
@@ -367,7 +379,7 @@ const acoes = {
     F = { ...formNovo('guardado'), id: x.id, quem: x.pessoa, valor: emTexto(x.valor), conta: x.conta_id, mov: x.tipo, data: x.data };
     ir('lancar');
   },
-  apagarLanc: () => confirm('Excluir este lançamento? Não dá para desfazer.') && tentar(async () => {
+  apagarLanc: () => confirm(F.rec ? 'Excluir este recorrente apaga também os meses anteriores. Para só parar a cobrança, use Cancelar em Cartões. Excluir mesmo assim?' : 'Excluir este lançamento? Não dá para desfazer.') && tentar(async () => {
     const t = { gasto: 'gastos', entrada: 'entradas', guardado: 'movimentos' }[F.tipo], id = F.id;
     await gravar(() => loja.excluir(t, id), 'Lançamento excluído'); F = formNovo(); ir(t === 'movimentos' ? 'guardado' : 'gastos');
   }),
@@ -377,7 +389,9 @@ const acoes = {
   editCartao: (v) => { S.editCartao = { ...acha('cartoes', v) }; S.rolar = 'cartao'; desenhar(); },
   novaConta: () => { S.editConta = {}; S.rolar = 'conta'; ir('guardado'); },
   editConta: (v) => { S.editConta = { ...acha('contas', v) }; S.rolar = 'conta'; desenhar(); },
-  fechaForm: () => { S.editCartao = null; S.editConta = null; S.pagar = null; desenhar(); },
+  cancelarRec: (v) => { S.cancelar = v; desenhar(); },
+  reativar: (v) => tentar(async () => { const g = acha('gastos', v); await gravar(() => loja.alterar('gastos', v, { descricao: C.textoRecorrente(g.descricao, null) }), 'Recorrência reativada'); desenhar(); }),
+  fechaForm: () => { S.editCartao = null; S.editConta = null; S.pagar = null; S.cancelar = null; desenhar(); },
   pagar: (v) => {
     const [cartao_id, mes] = v.split(':'), m = Number(mes);
     S.pagar = { cartao_id, mes: m, valor: emTexto(C.emAberto(tudo, cartao_id, m) / 100), data: hoje() }; S.rolar = 'pagar'; desenhar();
@@ -399,7 +413,24 @@ const acoes = {
 };
 
 // ---------- formulários ----------
+// Preço novo de um recorrente vale da fatura em aberto para a frente; as anteriores ficam como foram.
+async function mudouPreco(id, o) {
+  const g = acha('gastos', id), c = acha('cartoes', g.cartao_id);
+  if (!g.recorrente || !c || o.forma !== 'cartao' || C.cent(g.valor) === C.cent(o.valor)) return false;
+  const ini = C.mesDe(g.primeira_fatura), corte = C.faturasAbertas(tudo, c, hoje()).at(-1).mes;
+  if (corte <= ini || (g.fim != null && g.fim < corte)) return false;
+  const novo = { ...o, primeira_fatura: C.mesIso(corte), data: C.diaDoMes(C.mesDe(g.data) + corte - ini, Number(g.data.slice(8))) };
+  await loja.alterar('gastos', id, { descricao: C.textoRecorrente(g.descricao, corte - 1) });
+  await loja.inserir('gastos', novo);
+  return true;
+}
+
 const envios = {
+  async cancelar(f) {
+    const g = acha('gastos', S.cancelar), fim = Number(f.get('fim'));
+    await gravar(() => loja.alterar('gastos', g.id, { descricao: C.textoRecorrente(g.descricao, fim) }), 'Recorrência cancelada');
+    S.cancelar = null; desenhar();
+  },
   async entrar(f) { S.usuario = f.get('usuario'); await nuvem.entrar(f.get('usuario'), f.get('senha')); desenhar(); },
   async senha(f) { await nuvem.trocarSenha(f.get('senha')); S.senhaNova = false; desenhar(); avisar('Senha trocada'); },
   async categoria(f) {
@@ -446,9 +477,11 @@ const envios = {
     if (F.tipo === 'guardado') base.pessoa = pessoaDaConta(acha('contas', F.conta)?.dono); else if (base.pessoa === CASA) falha('Escolha de quem é.');
     let t, o;
     if (F.tipo === 'gasto') {
-      const c = acha('cartoes', F.forma);
+      const c = acha('cartoes', F.forma), rec = !!c && F.rec;
+      if (rec && F.desc.trim().length > 100) falha('Use um nome mais curto, de até 100 letras.');
       t = 'gastos';
       o = { ...base, descricao: F.desc.trim() || falha('Escreva o que foi.'), forma: c ? 'cartao' : F.forma || falha('Escolha como pagou.'), cartao_id: c?.id ?? null, parcelas: c ? F.n : 1, primeira_fatura: c ? C.mesIso(primeiraFatura(c)) : null, categoria_id: F.cat || falha('Escolha a categoria.'), subcategoria_id: F.sub };
+      if (rec) o.descricao = C.textoRecorrente(o.descricao, F.fim);
     } else if (F.tipo === 'entrada') {
       t = 'entradas'; o = { ...base, tipo: F.entrada, descricao: F.desc.trim() };
     } else {
@@ -457,6 +490,7 @@ const envios = {
     const id = F.id, usaAporte = !id && saldo && acha('contas', F.conta)?.tipo !== 'corrente' && F.aporte.trim();
     const aporte = usaAporte ? C.lerValor(F.aporte) ?? falha('Confira quanto foi colocado, por exemplo 500,00.') : 0;
     await gravar(async () => {
+      if (id && t === 'gastos' && F.rec && await mudouPreco(id, o)) return null;
       if (id) return loja.alterar(t, id, o);
       if (aporte) await loja.inserir('movimentos', { ...o, tipo: 'guardei', valor: aporte / 100 });
       return loja.inserir(t, o);
@@ -489,7 +523,7 @@ document.addEventListener('input', (e) => {
 addEventListener('hashchange', rota);
 // Ao voltar para o app, busca o que a outra pessoa lançou, sem atrapalhar quem está digitando.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !db || !pessoa || ocupado || ['lancar', 'categorias'].includes(S.tela) || S.editCartao || S.editConta || S.pagar) return;
+  if (document.hidden || !db || !pessoa || ocupado || ['lancar', 'categorias'].includes(S.tela) || S.editCartao || S.editConta || S.pagar || S.cancelar) return;
   tentar(async () => { await recarregar(); desenhar(); });
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); // opcional: o app funciona sem ele

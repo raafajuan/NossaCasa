@@ -45,13 +45,27 @@ export function situacao(db, gasto) {
   return { pagas: ps.length - falta.length, falta, valorFalta: falta.reduce((a, p) => a + p.valor, 0) };
 }
 
+// ---------- gasto recorrente no cartão ----------
+// Uma linha só no banco, que vale para todas as faturas a partir da primeira, até o mês do
+// cancelamento (fim). A marca fica no começo da descrição; preparar() a transforma em campos.
+const RECORRENTE = /^\[rec(?::(\d{4}-\d{2}))?\] /;
+export const textoRecorrente = (descricao, fim) => `[rec${fim == null ? '' : ':' + mesIso(fim).slice(0, 7)}] ${descricao}`;
+const cobraEm = (g, m) => m >= mesDe(g.primeira_fatura) && (g.fim == null || m <= g.fim);
+// Cobranças de um recorrente para a lista de gastos: uma por mês de compra, até hoje.
+export function cobrancaNoMes(db, g, m, hoje) {
+  const origem = mesDe(g.data), fatura = m + mesDe(g.primeira_fatura) - origem, data = diaDoMes(m, Number(g.data.slice(8)));
+  if (m === origem) return cobraEm(g, fatura) ? g : null;
+  return m > origem && cobraEm(g, fatura) && data <= hoje && !venceuAntesDeLancar(db, g, fatura) ? { ...g, data } : null;
+}
+
 // Gastos que pesam no mês: cartão pela fatura que vence nele; o resto pela data.
 // Vale-presente fica de fora, porque é um saldo separado.
 export function gastosDoMes(db, m) {
   const r = [];
   for (const g of db.gastos) {
     if (g.forma === 'vale') continue;
-    if (g.forma === 'cartao') { for (const p of parcelasDe(g)) if (p.mes === m) r.push({ g, valor: p.valor, parcela: p.i }); }
+    if (g.recorrente) { if (cobraEm(g, m)) r.push({ g, valor: cent(g.valor), parcela: 1 }); }
+    else if (g.forma === 'cartao') { for (const p of parcelasDe(g)) if (p.mes === m) r.push({ g, valor: p.valor, parcela: p.i }); }
     else if (mesDe(g.data) === m) r.push({ g, valor: cent(g.valor), parcela: 1 });
   }
   return r;
@@ -61,7 +75,7 @@ export const faturaDe = (db, cartaoId, m) => gastosDoMes(db, m).filter((x) => x.
 // Parcela que já tinha vencido quando a compra parcelada foi lançada no app ("já pagas"):
 // foi paga antes do controle começar, então não pesa em nenhum mês.
 function pagaAntesDoApp(db, { g }, m) {
-  if (g.forma !== 'cartao' || g.parcelas < 2) return false;
+  if (g.forma !== 'cartao' || (g.parcelas < 2 && !g.recorrente)) return false;
   return venceuAntesDeLancar(db, g, m);
 }
 function venceuAntesDeLancar(db, g, m) {
@@ -77,8 +91,9 @@ const PAGAMENTO = /^\[fatura:([0-9a-f-]{36}):(\d{4}-\d{2}):([01])\]$/;
 export function preparar(bruto) {
   const gastos = [], pagamentos = [];
   for (const g of bruto.gastos) {
-    const r = PAGAMENTO.exec(g.descricao);
+    const r = PAGAMENTO.exec(g.descricao), rec = RECORRENTE.exec(g.descricao);
     if (r) pagamentos.push({ id: g.id, pessoa: g.pessoa, valor: g.valor, data: g.data, criado_em: g.criado_em, cartao_id: r[1], mes: mesDe(r[2] + '-01'), quita: r[3] === '1' });
+    else if (rec) gastos.push({ ...g, descricao: g.descricao.slice(rec[0].length), recorrente: true, fim: rec[1] ? mesDe(rec[1] + '-01') : null });
     else gastos.push(g);
   }
   return { ...bruto, gastos, pagamentos, todosPagamentos: pagamentos };
@@ -102,7 +117,11 @@ export function emAberto(db, cartaoId, m) {
 // Faturas a mostrar: as vencidas sem pagamento e a próxima que ainda não foi quitada.
 export function faturasAbertas(db, cartao, hoje) {
   const prox = proximaFatura(cartao, hoje), meses = new Set();
-  for (const g of db.gastos) if (g.cartao_id === cartao.id) for (const p of parcelasDe(g)) if (p.mes < prox) meses.add(p.mes);
+  for (const g of db.gastos) {
+    if (g.cartao_id !== cartao.id) continue;
+    if (g.recorrente) for (let k = mesDe(g.primeira_fatura); k < prox && cobraEm(g, k); k++) meses.add(k);
+    else for (const p of parcelasDe(g)) if (p.mes < prox) meses.add(p.mes);
+  }
   const lista = [...meses].sort((a, b) => a - b).map((mes) => ({ mes, vencida: true, valor: emAberto(db, cartao.id, mes) })).filter((f) => f.valor > 0);
   let m = prox;
   while ((db.todosPagamentos || []).some((p) => p.quita && p.cartao_id === cartao.id && p.mes === m) && emAberto(db, cartao.id, m) === 0) m++;
@@ -187,14 +206,14 @@ export function visao(tudo, quem) {
     cartoes: tudo.cartoes.filter((c) => { const g = tudo.gastos.filter((x) => x.cartao_id === c.id); return !g.length || g.some(minha); }),
   };
 }
-// Os quatro saldos de hoje: guardado, em conta, faturas em aberto e vale-presente.
-export function saldos(tudo, quem, hoje) {
+// Guardado, em conta e vale-presente de hoje, e o que falta pagar das faturas que vencem no mês m.
+export function saldos(tudo, quem, hoje, m) {
   const db = visao(tudo, quem), soma = (l) => l.reduce((a, x) => a + x, 0), de = (f) => soma(db.contas.filter(f).map((c) => conta(db, c.id).saldo));
   const pessoas = quem === 'Casa' ? ['Rafael', 'Thayná'] : [quem];
   return {
     guardado: de((c) => !ehCorrente(c)),
     corrente: soma(pessoas.map((p) => saldoEmConta(tudo, p, hoje).saldo)) + de((c) => ehCorrente(c) && c.dono === 'Casal'),
-    fatura: soma(db.cartoes.flatMap((c) => faturasAbertas(db, c, hoje).map((f) => f.valor))),
+    fatura: soma(db.cartoes.map((c) => emAberto(db, c.id, m))),
     vale: vale(db).saldo,
   };
 }
