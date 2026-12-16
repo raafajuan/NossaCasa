@@ -116,18 +116,17 @@ function formConta(sempre = false) {
 
 // ---------- telas ----------
 const telas = {
-  login: () => `<main style="justify-content:center;padding-bottom:40px"><h1 style="font-size:34px">Nossa Casa</h1>
-    <form data-s="entrar" class="pilha" style="gap:18px">
-    <label class="campo"><span class="rotulo">Usuário</span><input name="usuario" autocomplete="username" autocapitalize="none" value="${esc(S.usuario)}" required></label>
-    <label class="campo"><span class="rotulo">Senha</span><input name="senha" type="password" autocomplete="current-password" required></label>
+  login: () => `<main class="sobrio"><h1>Nossa Casa</h1><p class="apoio">Finanças da casa</p>
+    <form data-s="entrar">
+    <label class="campo"><span>Usuário</span><input name="usuario" autocomplete="username" autocapitalize="none" value="${esc(S.usuario)}" required></label>
+    <label class="campo"><span>Senha</span><input name="senha" type="password" autocomplete="current-password" required></label>
     <button class="botao">Entrar</button></form>
-    <button class="link" data-a="exemplo">Ver com dados de exemplo</button></main>`,
+    <div class="rodape"><button class="discreto" data-a="exemplo">Ver com dados de exemplo</button></div></main>`,
 
-  quem: () => `<main style="padding-bottom:28px;gap:14px"><h1 style="font-size:34px;margin:20px 6px 10px">Quem está usando?</h1>
-    ${PESSOAS.map((p) => `<button class="quem ${p === 'Thayná' ? 'T' : ''}" data-a="quem" data-v="${p}"><span>${p}</span>${svg(I.vai, 36)}</button>`).join('')}
-    <p class="apoio" style="margin:6px">O que você lançar fica no seu nome. Para trocar, toque na sua inicial na tela do mês.</p>
-    ${S.senhaNova ? '<form data-s="senha" class="pilha"><label class="campo"><span class="rotulo">Nova senha</span><input name="senha" type="password" autocomplete="new-password" minlength="4" required></label><button class="botao">Trocar senha</button></form>' : ''}
-    ${loja.demo ? '' : `<div class="entre"><button class="link" data-a="senhaNova">${S.senhaNova ? 'Cancelar' : 'Trocar senha'}</button><button class="link" data-a="sair">Sair deste celular</button></div>`}</main>`,
+  quem: () => `<main class="sobrio"><h1>Quem está usando?</h1><p class="apoio">Os lançamentos ficam no nome escolhido. Para trocar depois, toque na sua inicial na tela do mês.</p>
+    <div class="escolha">${PESSOAS.map((p) => `<button data-a="quem" data-v="${p}"><span>${p}</span>${svg(I.vai, 20)}</button>`).join('')}</div>
+    ${S.senhaNova ? '<form data-s="senha"><label class="campo"><span>Nova senha</span><input name="senha" type="password" autocomplete="new-password" minlength="4" required></label><button class="botao">Trocar senha</button></form>' : ''}
+    ${loja.demo ? '' : `<div class="rodape entre"><button class="discreto" data-a="senhaNova">${S.senhaNova ? 'Cancelar' : 'Trocar senha'}</button><button class="discreto" data-a="sair">Sair deste celular</button></div>`}</main>`,
 
   mes() {
     const m = S.mes, atual = C.mesDe(hoje()), r = C.resumoMes(db, m), maior = r.categorias[0]?.valor || 1;
