@@ -412,5 +412,5 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden || !db || !pessoa || ocupado || ['lancar', 'categorias'].includes(S.tela) || S.editCartao || S.editConta) return;
   tentar(async () => { await recarregar(); desenhar(); });
 });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); // opcional: o app funciona sem ele
 rota();
