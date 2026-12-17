@@ -23,6 +23,7 @@ section,.pilha{display:flex;flex-direction:column;gap:10px;min-width:0}
 .menor{font-size:13.5px}
 .forte{font-weight:600}
 .direita{text-align:right}
+.rendeu{min-height:36px;margin-bottom:-8px;font-size:14px;color:var(--azul);text-decoration:underline;text-underline-offset:3px}
 .numero{font:700 32px/1.15 var(--titulo);letter-spacing:-.02em;overflow-wrap:anywhere}
 .numero.medio{font-size:26px}
 .link{text-decoration:none;color:var(--azul);font-weight:600;min-height:44px;display:inline-flex;align-items:center;gap:4px}
