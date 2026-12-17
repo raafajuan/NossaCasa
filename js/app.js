@@ -28,7 +28,7 @@ const I = {
 
 const hoje = () => C.hojeIso();
 let loja = nuvem, tudo = null, db = null, pessoa = null, ocupado = false;
-const S = { tela: 'mes', mes: C.mesDe(hoje()), aberta: null, fatura: null, conta: null, filtro: 'todos', visao: 'lista', fatia: null, busca: '', usuario: '', senhaNova: false, editCartao: null, editConta: null, pagar: null, cancelar: null, rolar: null };
+const S = { tela: 'mes', mes: C.mesDe(hoje()), aberta: null, fatura: null, conta: null, filtro: 'todos', visao: 'lista', fatia: null, busca: '', usuario: '', senhaNova: false, editCartao: null, editConta: null, pagar: null, cancelar: null, render: null, rolar: null };
 let F = formNovo();
 
 function formNovo(tipo = 'gasto') {
@@ -295,7 +295,12 @@ const telas = {
     const historico = (y, corrente) => `<div class="entre"><button class="link" style="color:inherit;font-weight:400" data-a="editMov" data-v="${y.id}" aria-label="Editar movimento de ${dataCurta(y.data)}">${dataCurta(y.data)} ${corrente ? 'Saldo' : y.inicial ? 'Saldo inicial' : { guardei: 'Guardou', retirei: 'Retirou', saldo: 'Rendeu' }[y.tipo]}</button><span style="display:flex;align-items:center">${C.reais(y.tipo === 'saldo' && !y.inicial && !corrente ? y.rendeu : C.cent(y.valor))}<button class="icone" data-a="apagarMov" data-v="${y.id}" aria-label="Excluir movimento de ${dataCurta(y.data)}">${svg(I.lixo, 18)}</button></span></div>`;
     const conta = (c) => {
       const corrente = C.ehCorrente(c), x = C.conta(db, c.id), aberta = S.conta === c.id, rendeu = x.historico.filter((y) => C.mesDe(y.data) === m).reduce((a, y) => a + y.rendeu, 0);
-      return `<div><button class="linha" data-a="conta" data-v="${c.id}" aria-expanded="${aberta}"><span class="meio"><b class="forte">${esc(c.nome)}</b><br><span class="menor apoio">${esc([c.rende, c.dono].filter(Boolean).join(', '))}</span></span><span class="direita"><b class="forte">${C.reais(x.saldo)}</b><br>${corrente ? `<span class="menor apoio">${x.historico.length ? 'em ' + dataCurta(x.historico.at(-1).data) : 'sem saldo'}</span>` : `<span class="menor" style="color:var(--azul)">rendeu ${C.reais(rendeu)}</span>`}</span></button>
+      const abre = `data-a="conta" data-v="${c.id}" aria-expanded="${aberta}"`, nome = `<b class="forte">${esc(c.nome)}</b><br><span class="menor apoio">${esc([c.rende, c.dono].filter(Boolean).join(', '))}</span>`;
+      return `<div>${corrente ? `<button class="linha" ${abre}><span class="meio">${nome}</span><span class="direita"><b class="forte">${C.reais(x.saldo)}</b><br><span class="menor apoio">${x.historico.length ? 'em ' + dataCurta(x.historico.at(-1).data) : 'sem saldo'}</span></span></button>`
+        : `<div class="linha"><button class="meio" style="text-align:left" ${abre}>${nome}</button><span class="direita"><b class="forte">${C.reais(x.saldo)}</b><br><button class="rendeu" data-a="render" data-v="${c.id}" aria-expanded="${S.render?.id === c.id}" aria-label="Atualizar rendimento de ${esc(c.nome)}">rendeu ${C.reais(rendeu)}</button></span></div>`}
+      ${S.render?.id === c.id ? `<form data-s="render" class="pilha" style="gap:12px;padding:14px 0" novalidate><label class="campo"><span class="rotulo">Saldo que aparece no banco hoje</span><input data-r inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(S.render.valor)}"></label>
+        <p id="rendimento" aria-live="polite">${previaRender()}</p><p class="apoio menor">Não mexe no saldo em conta. Se você guardou ou retirou dinheiro, lance isso antes, para não contar como rendimento.</p>
+        <button class="botao">Salvar</button><button type="button" class="link" style="justify-content:center" data-a="fechaForm">Cancelar</button></form>` : ''}
       ${aberta ? `<div class="dentro" style="padding-top:10px"><div class="entre"><button class="link" data-a="atualizarSaldo" data-v="${c.id}">Atualizar saldo</button><button class="link" data-a="editConta" data-v="${c.id}">Editar conta</button></div>${x.historico.slice().reverse().map((y) => historico(y, corrente)).join('') || '<p class="apoio">Nenhum movimento ainda.</p>'}</div>` : ''}</div>`;
     };
     const guardadas = db.contas.filter((c) => !C.ehCorrente(c)), casal = db.contas.filter((c) => C.ehCorrente(c) && c.dono === 'Casal');
@@ -348,7 +353,7 @@ function rota() {
     if (nova === 'categorias') S.volta = S.tela;
     S.aberta = null;
     if (nova !== 'cartoes') { S.editCartao = null; S.pagar = null; S.cancelar = null; }
-    if (nova !== 'guardado') S.editConta = null;
+    if (nova !== 'guardado') S.editConta = S.render = null;
     if (F.id && !['lancar', 'categorias'].includes(nova)) F = formNovo();
   }
   S.tela = nova;
@@ -379,11 +384,20 @@ const pessoaDaConta = (dono) => [dono, pessoa].find((p) => PESSOAS.includes(p)) 
 const falha = (m) => { throw new Error(m); };
 const emTexto = (v) => (C.cent(v) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 
+// Quanto a conta rendeu: o saldo digitado menos o que o app já tem (último saldo, mais o que guardou, menos o que retirou).
+function previaRender() {
+  const x = C.conta(db, S.render.id), ult = x.historico.filter((y) => y.tipo === 'saldo').at(-1), v = C.lerValor(S.render.valor);
+  if (!x.historico.length) return 'Este será o saldo inicial.';
+  if (v == null) return `No app: <b>${C.reais(x.saldo)}</b>${ult ? `, atualizado em ${dataCurta(ult.data)}` : ''}.`;
+  const d = v - x.saldo, desde = ult ? ` desde ${dataCurta(ult.data)}` : '';
+  return d < 0 ? `O saldo está <b>${C.reais(-d)}</b> menor do que no app.` : `Rendeu <b>${C.reais(d)}</b>${desde}.`;
+}
+
 // ---------- toques ----------
 const acoes = {
   exemplo: () => { loja = demonstracao; pessoa = null; tudo = null; db = null; desenhar(); },
   sair: () => tentar(async () => { await loja.sair(); loja = nuvem; tudo = null; db = null; pessoa = null; S.senhaNova = false; S.filtro = 'todos'; F = formNovo(); desenhar(); }),
-  quem: (v) => tentar(async () => { if (!tudo) await recarregar(); if (v !== S.antes) { F = formNovo(); S.filtro = 'todos'; S.conta = S.fatura = S.aberta = S.editCartao = S.editConta = S.pagar = null; } pessoa = S.antes = v; db = C.visao(tudo, v); desenhar(); }),
+  quem: (v) => tentar(async () => { if (!tudo) await recarregar(); if (v !== S.antes) { F = formNovo(); S.filtro = 'todos'; S.conta = S.fatura = S.aberta = S.editCartao = S.editConta = S.pagar = S.render = null; } pessoa = S.antes = v; db = C.visao(tudo, v); desenhar(); }),
   trocar: () => { pessoa = null; desenhar(); },
   senhaNova: () => { S.senhaNova = !S.senhaNova; desenhar(); },
   mes: (v) => { S.mes += Number(v); desenhar(); },
@@ -427,13 +441,14 @@ const acoes = {
   }),
   apagarMov: (v) => confirm('Excluir este movimento? O saldo será recalculado.') && tentar(async () => { await gravar(() => loja.excluir('movimentos', v), 'Movimento excluído'); desenhar(); }),
   atualizarSaldo: (v) => { F = { ...formNovo('guardado'), conta: v, mov: 'saldo' }; ir('lancar'); },
+  render: (v) => { S.render = S.render?.id === v ? null : { id: v, valor: '' }; desenhar(); $('[data-r]')?.focus(); },
   novoCartao: () => { S.editCartao = { cor: '#6B2FA0' }; S.rolar = 'cartao'; ir('cartoes'); },
   editCartao: (v) => { S.editCartao = { ...acha('cartoes', v) }; S.rolar = 'cartao'; desenhar(); },
   novaConta: () => { S.editConta = {}; S.rolar = 'conta'; ir('guardado'); },
   editConta: (v) => { S.editConta = { ...acha('contas', v) }; S.rolar = 'conta'; desenhar(); },
   cancelarRec: (v) => { S.cancelar = v; desenhar(); },
   reativar: (v) => tentar(async () => { const g = acha('gastos', v); await gravar(() => loja.alterar('gastos', v, { descricao: C.textoRecorrente(g.descricao, null) }), 'Recorrência reativada'); desenhar(); }),
-  fechaForm: () => { S.editCartao = null; S.editConta = null; S.pagar = null; S.cancelar = null; desenhar(); },
+  fechaForm: () => { S.editCartao = null; S.editConta = null; S.pagar = null; S.cancelar = null; S.render = null; desenhar(); },
   pagar: (v) => {
     const [cartao_id, mes] = v.split(':'), m = Number(mes);
     S.pagar = { cartao_id, mes: m, valor: emTexto(C.emAberto(tudo, cartao_id, m) / 100), data: hoje() }; S.rolar = 'pagar'; desenhar();
@@ -500,6 +515,11 @@ const envios = {
     await gravar(() => (p.id ? loja.alterar('gastos', p.id, o) : loja.inserir('gastos', o)), 'Pagamento salvo');
     S.pagar = null; S.fatura = null; desenhar();
   },
+  async render() {
+    const c = acha('contas', S.render.id), v = C.lerValor(S.render.valor) ?? falha('Digite o saldo que aparece no banco, por exemplo 1.250,00.');
+    await gravar(() => loja.inserir('movimentos', { conta_id: c.id, pessoa: pessoaDaConta(c.dono), tipo: 'saldo', valor: v / 100, data: hoje() }), 'Saldo atualizado');
+    S.render = null; desenhar();
+  },
   async conta(f) {
     const id = S.editConta?.id, o = { nome: f.get('nome').trim() || falha('Digite o nome da conta.'), rende: f.get('rende').trim(), dono: f.get('dono'), tipo: f.get('tipo') };
     o.nome = nomeLivre('contas', o.nome, o.dono, id);
@@ -554,6 +574,7 @@ document.addEventListener('submit', (e) => {
   tentar(() => envios[f.dataset.s](dados));
 });
 document.addEventListener('input', (e) => {
+  if ('r' in e.target.dataset) { S.render.valor = e.target.value; $('#rendimento').innerHTML = previaRender(); return; }
   const k = e.target.dataset.i;
   if (!k) return;
   if (k === 'busca') { S.busca = e.target.value; $('#lista').innerHTML = listaGastos(); return; }
@@ -565,7 +586,7 @@ document.addEventListener('input', (e) => {
 addEventListener('hashchange', rota);
 // Ao voltar para o app, busca o que a outra pessoa lançou, sem atrapalhar quem está digitando.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !db || !pessoa || ocupado || ['lancar', 'categorias'].includes(S.tela) || S.editCartao || S.editConta || S.pagar || S.cancelar) return;
+  if (document.hidden || !db || !pessoa || ocupado || ['lancar', 'categorias'].includes(S.tela) || S.editCartao || S.editConta || S.pagar || S.cancelar || S.render) return;
   tentar(async () => { await recarregar(); desenhar(); });
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); // opcional: o app funciona sem ele
