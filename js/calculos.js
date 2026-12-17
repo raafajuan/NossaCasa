@@ -195,6 +195,14 @@ export function guardado(db, m) {
   }
   return { total, rendeu, guardou };
 }
+// Quanto foi para a caixinha no mês, menos o que voltou: sai da sobra, mas não é gasto.
+// Na conta do casal, conta para quem lançou, como no saldo em conta.
+export function guardouNoMes(tudo, quem, m) {
+  const donos = new Map(tudo.contas.filter((c) => !ehCorrente(c)).map((c) => [c.id, c.dono]));
+  return tudo.movimentos.filter((x) => x.tipo !== 'saldo' && donos.has(x.conta_id) && mesDe(x.data) === m
+    && (quem === 'Casa' || donos.get(x.conta_id) === quem || (donos.get(x.conta_id) === 'Casal' && x.pessoa === quem)))
+    .reduce((a, x) => a + (x.tipo === 'retirei' ? -1 : 1) * cent(x.valor), 0);
+}
 // O que cada opção da entrada enxerga: "Casa" vê tudo; uma pessoa vê só o que é dela.
 // Cartão não tem dono: some da visão de quem nunca comprou nele, se a outra pessoa já comprou.
 export function visao(tudo, quem) {
