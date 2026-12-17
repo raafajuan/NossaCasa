@@ -6,6 +6,8 @@ const FORMAS = { pix: 'Pix', debito: 'Débito', dinheiro: 'Dinheiro', vale: 'Val
 const TIPOS = ['Salário', 'Adiantamento', 'Vale-presente', 'Outro'];
 const MOVS = { guardei: 'Guardei', retirei: 'Retirei', saldo: 'Atualizar saldo' };
 const CORES = { '#6B2FA0': 'Roxo', '#1D3F94': 'Azul', '#1C6B45': 'Verde', '#A33A12': 'Laranja', '#9B1C31': 'Vermelho', '#2B2F3A': 'Preto' };
+// Do azul-escuro ao cinza, alternando claro e escuro para fatias vizinhas não se confundirem.
+const TONS = ['#25327A', '#8C9EEB', '#3F51B6', '#A9B4C6', '#56657F', '#C3CCDA'];
 const MENU = { mes: 'Mês', gastos: 'Gastos', lancar: 'Lançar', cartoes: 'Cartões', guardado: 'Guardado' };
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -26,7 +28,7 @@ const I = {
 
 const hoje = () => C.hojeIso();
 let loja = nuvem, tudo = null, db = null, pessoa = null, ocupado = false;
-const S = { tela: 'mes', mes: C.mesDe(hoje()), aberta: null, fatura: null, conta: null, filtro: 'todos', busca: '', usuario: '', senhaNova: false, editCartao: null, editConta: null, pagar: null, cancelar: null, rolar: null };
+const S = { tela: 'mes', mes: C.mesDe(hoje()), aberta: null, fatura: null, conta: null, filtro: 'todos', visao: 'lista', fatia: null, busca: '', usuario: '', senhaNova: false, editCartao: null, editConta: null, pagar: null, cancelar: null, rolar: null };
 let F = formNovo();
 
 function formNovo(tipo = 'gasto') {
@@ -90,6 +92,30 @@ function resumo() {
   return `<section><table class="resumo"><caption>Em reais</caption>${pessoa === CASA ? `<thead><tr><td></td>${colunas.map((p) => `<th scope="col">${p}</th>`).join('')}</tr></thead>` : ''}
     <tbody>${Object.entries(linhas).map(([k, t]) => `<tr><th scope="row">${t}</th>${v.map((x, i) => `<td>${i === v.length - 1 ? `<b>${n(x[k])}</b>` : n(x[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <p class="apoio menor">Cartão de crédito é o que falta pagar das faturas que vencem em ${C.nomeMes(S.mes, C.mesDe(h))}. Os outros saldos são de hoje.${doCasal ? ' A coluna Casa também inclui as contas do casal.' : ''}</p></section>`;
+}
+
+// Rosca das despesas do mês: por categoria ou, dentro de uma, por subcategoria.
+// Acima de seis partes, as menores dividem a última fatia; a lista mostra todas.
+function graficoGastos() {
+  const mes = C.resumoMes(db, S.mes), cat = mes.categorias.find((c) => c.id === S.fatia), total = cat ? cat.valor : mes.saiu;
+  if (!total) return vazio(`Nenhuma despesa em ${C.nomeMes(S.mes, C.mesDe(hoje()))}. Compras no cartão aparecem no mês em que a fatura vence.`);
+  const porcento = (v, t) => { const n = (v / t) * 100; return n < 0.1 ? '<0,1%' : n.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'; };
+  const partes = (cat ? cat.subs : mes.categorias).map((x, i, l) => ({ ...x, nome: cat ? nome('subcategorias', x.id, 'Sem subcategoria') : nome('categorias', x.id), cor: TONS[l.length > 6 ? Math.min(i, 5) : i] }));
+  const fatias = partes.length > 6 ? [...partes.slice(0, 5), { nome: 'Outras', valor: partes.slice(5).reduce((a, x) => a + x.valor, 0), cor: TONS[5] }] : partes;
+  let inicio = 0;
+  const arcos = fatias.map((x) => {
+    const t = (x.valor / total) * 100, vao = fatias.length > 1 ? 0.6 : 0, arco = `<circle cx="60" cy="60" r="48" pathLength="100" stroke="${x.cor}" stroke-dasharray="${Math.max(0.4, t - vao)} 100" stroke-dashoffset="${-inicio}" ${!cat && x.id ? `data-a="fatia" data-v="${x.id}" style="cursor:pointer"` : ''}><title>${esc(x.nome)}: ${C.reais(x.valor)}, ${porcento(x.valor, total)}</title></circle>`;
+    inicio += t;
+    return arco;
+  }).join('');
+  const linha = (x) => {
+    const dentro = `<i class="cor" style="background:${x.cor}"></i><span class="meio"><span class="entre"><b class="forte">${esc(x.nome)}</b><b class="forte">${C.reais(x.valor)}</b></span><span class="parte"><span><i style="width:${(x.valor / total) * 100}%;background:${x.cor}"></i></span>${porcento(x.valor, total)}</span></span>`;
+    return cat || !x.id ? `<div class="linha">${dentro}</div>` : `<button class="linha" data-a="fatia" data-v="${x.id}" aria-label="${esc(x.nome)}, ${C.reais(x.valor)}, ${porcento(x.valor, total)}. Ver subcategorias">${dentro}<span class="apoio">${svg(I.vai, 18)}</span></button>`;
+  };
+  return `<section>${cat ? `<button class="link" style="align-self:flex-start;margin:-8px 0 -4px -6px" data-a="fatia" data-v="">${svg(I.volta, 20)}Todas as categorias</button>` : ''}
+    <div class="rosca"><svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke-width="15" transform="rotate(-90 60 60)">${arcos}</g></svg>
+    <div><span class="apoio menor">${cat ? esc(nome('categorias', cat.id)) : 'Total'}</span><b>${C.reais(total)}</b>${cat ? `<span class="apoio menor">${porcento(total, mes.saiu)} do mês</span>` : ''}</div></div></section>
+    <section style="gap:0"><h2>${cat ? 'Subcategorias' : 'Categorias'}</h2>${partes.map(linha).join('')}${cat ? '' : '<p class="apoio menor" style="padding-top:12px">Toque em uma categoria para ver as subcategorias. Compras no cartão contam no mês em que a fatura vence; parceladas, só a parcela.</p>'}</section>`;
 }
 
 function listaGastos() {
@@ -186,8 +212,9 @@ const telas = {
   },
 
   gastos: () => `${topo('Gastos', { mes: true })}<main>
-    <div class="campo"><input type="search" data-i="busca" aria-label="Procurar lançamento" placeholder="Procurar por nome ou categoria" value="${esc(S.busca)}"></div>
-    <div id="lista" class="pilha" style="gap:12px">${listaGastos()}</div></main>`,
+    <div class="abas">${opcoes([['lista', 'Lista'], ['grafico', 'Gráfico']], S.visao, 'visao')}</div>
+    ${S.visao === 'grafico' ? graficoGastos() : `<div class="campo"><input type="search" data-i="busca" aria-label="Procurar lançamento" placeholder="Procurar por nome ou categoria" value="${esc(S.busca)}"></div>
+    <div id="lista" class="pilha" style="gap:12px">${listaGastos()}</div>`}</main>`,
 
   lancar() {
     const quem = F.quem || pessoa, escolhe = F.tipo !== 'guardado' && (F.id || pessoa === CASA), cartao = acha('cartoes', F.forma), corrente = F.tipo === 'guardado' && acha('contas', F.conta)?.tipo === 'corrente';
@@ -360,6 +387,8 @@ const acoes = {
   trocar: () => { pessoa = null; desenhar(); },
   senhaNova: () => { S.senhaNova = !S.senhaNova; desenhar(); },
   mes: (v) => { S.mes += Number(v); desenhar(); },
+  visao: (v) => { S.visao = v; S.fatia = null; desenhar(); },
+  fatia: (v) => { S.fatia = v || null; desenhar(); if (v) scrollTo(0, 0); },
   abrir: (v) => { S.aberta = S.aberta === v ? null : v; desenhar(); },
   fatura: (v) => { S.fatura = S.fatura === v ? null : v; desenhar(); },
   conta: (v) => { if (S.tela === 'lancar') F.conta = v; else S.conta = S.conta === v ? null : v; desenhar(); },
