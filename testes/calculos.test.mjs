@@ -113,6 +113,13 @@ test('saldo em conta: caixinha, correção de saldo e vale-presente', () => {
   assert.equal(C.saldoEmConta(tudo, 'Rafael', '2026-12-16').saldo, 60000);
   assert.equal(C.saldoEmConta(tudo, 'Thayná', '2026-12-16').saldo, 0);
 });
+test('o que vai para a caixinha sai da sobra do mês', () => {
+  const ct = (id, dono, tipo = 'guardado') => ({ id, dono, tipo }), mv = (conta_id, pessoa, tipo, valor, data = '2026-12-17') => ({ conta_id, pessoa, tipo, valor, data });
+  const tudo = { contas: [ct('a', 'Rafael'), ct('b', 'Thayná'), ct('k', 'Rafael', 'corrente'), ct('d', 'Casal')],
+    movimentos: [mv('a', 'Rafael', 'saldo', 43357.53), mv('a', 'Rafael', 'guardei', 2000), mv('a', 'Rafael', 'guardei', 70, '2027-01-02'), mv('b', 'Thayná', 'retirei', 300), mv('k', 'Rafael', 'saldo', 500), mv('d', 'Thayná', 'guardei', 100)] };
+  assert.deepEqual(['Rafael', 'Thayná', 'Casa'].map((p) => C.guardouNoMes(tudo, p, M('2026-12'))), [200000, -20000, 180000]);
+  assert.equal(C.guardouNoMes(tudo, 'Rafael', M('2027-01')), 7000);
+});
 test('recorrente entra todo mês até o cancelamento', () => {
   const card = { id: UID, fecha: 4, vence: 11 }, criado_em = '2026-12-16T12:00:00Z';
   const db = (fim, ...x) => C.preparar({ cartoes: [card], contas: [], movimentos: [], entradas: [], gastos: [g({ cartao_id: UID, valor: 59.99, descricao: C.textoRecorrente('Academia', fim), criado_em }), ...x] });

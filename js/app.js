@@ -196,13 +196,14 @@ const telas = {
 
   mes() {
     const m = S.mes, atual = C.mesDe(hoje()), r = C.resumoMes(db, m), maior = r.categorias[0]?.valor || 1;
-    const rotulo = r.sobra < 0 ? 'Gastos acima do que entrou' : m === atual ? 'Sobra até agora' : m > atual ? 'Sobra prevista' : 'Sobrou';
-    const uso = r.entrou ? Math.min(100, (r.saiu / r.entrou) * 100) : r.saiu ? 100 : 0;
+    const guardou = C.guardouNoMes(tudo, pessoa, m), sobra = r.sobra - guardou, posto = Math.max(0, guardou), base = Math.max(r.entrou + Math.max(0, -guardou), r.saiu + posto) || 1;
+    const rotulo = sobra < 0 ? (r.sobra < 0 ? 'Gastos acima do que entrou' : 'Guardado acima do que sobrou') : m === atual ? 'Sobra até agora' : m > atual ? 'Sobra prevista' : 'Sobrou';
     return `${topo('Resumo do mês', { mes: true })}<main>
     ${resumo()}
-    <section style="gap:14px"><div><div class="apoio">${rotulo}</div><div class="numero">${C.reais(Math.abs(r.sobra))}</div></div>
-    ${r.entrou || r.saiu ? `<div class="barra" role="img" aria-label="Saiu ${C.reais(r.saiu)} de ${C.reais(r.entrou)} que entraram"><i style="width:${uso}%"></i></div>` : ''}
+    <section style="gap:14px"><div><div class="apoio">${rotulo}</div><div class="numero">${C.reais(Math.abs(sobra))}</div></div>
+    ${r.entrou || r.saiu || guardou ? `<div class="barra" style="display:flex" role="img" aria-label="Saiu ${C.reais(r.saiu)}${posto ? ` e ${C.reais(posto)} foram guardados` : ''}, de ${C.reais(r.entrou)} que entraram"><i style="border-radius:0;width:${(r.saiu / base) * 100}%"></i><i style="border-radius:0;background:#8C9EEB;width:${(posto / base) * 100}%"></i></div>` : ''}
     <div class="entre"><div><span class="apoio">Saiu</span> <b>${C.reais(r.saiu)}</b></div><div><span class="apoio">Entrou</span> <b>${C.reais(r.entrou)}</b></div></div>
+    ${guardou ? `<div><span class="apoio">${guardou > 0 ? 'Foi para a caixinha' : 'Voltou da caixinha'}</span> <b>${C.reais(Math.abs(guardou))}</b></div>` : ''}
     <p class="apoio menor">Compras no cartão entram no mês em que a fatura vence.</p></section>
     <section style="gap:4px"><div class="entre"><h2>Para onde foi</h2><a class="link" href="#categorias">Editar categorias</a></div>
     ${r.categorias.map((c) => `<div class="categoria"><button data-a="abrir" data-v="${c.id}" aria-expanded="${S.aberta === c.id}"><span class="entre forte"><span>${esc(nome('categorias', c.id))}</span><span>${C.reais(c.valor)}</span></span><i style="width:${(c.valor / maior) * 100}%"></i></button>
