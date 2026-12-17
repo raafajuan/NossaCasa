@@ -64,6 +64,14 @@ form .cartao-branco,.cartao-branco .cartao-branco{background:var(--fundo);box-sh
 .total-fatura>b{font-size:19px}
 .selo{display:inline-flex;align-items:center;gap:5px;padding:4px 11px 4px 9px;border-radius:14px;background:var(--suave);color:var(--azul);font-size:12.5px;font-weight:600}
 .selo.vencida{background:#FCE8E6;color:var(--erro)}
+.rosca{position:relative;width:min(250px,100%);margin:0 auto}
+.rosca svg{display:block;width:100%}
+.rosca>div{position:absolute;inset:17%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px;pointer-events:none;overflow-wrap:anywhere;line-height:1.25}
+.rosca b{font-size:20px}
+.cor{width:14px;height:14px;border-radius:4px;flex:none;align-self:flex-start;margin-top:4px}
+.parte{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:10px;margin-top:6px;font-size:13px;color:var(--apoio);text-align:right}
+.parte>span{height:6px;border-radius:3px;background:var(--fundo);overflow:hidden}
+.parte i{display:block;height:100%;border-radius:3px;min-width:2px}
 .grafico{display:flex;gap:8px;align-items:flex-end;overflow-x:auto}
 .grafico>div{flex:1 0 44px;text-align:center;font-size:13px}
 .grafico i{display:block;background:var(--azul);border-radius:4px 4px 0 0;margin:4px 0;min-height:2px}
