@@ -145,3 +145,14 @@ body:has(.sobrio){background:#fff}
 .rodape{margin-top:28px}
 .discreto{min-height:44px;font-size:14px;color:var(--apoio)}
 .discreto:hover{color:var(--tinta)}
+.alerta{border-left:4px solid var(--azul);display:flex;flex-direction:column;gap:2px}
+.alerta.atrasada{border-left-color:var(--erro)}
+.alerta .acoes{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:-10px}
+.legenda{display:flex;gap:16px;font-size:13px;color:var(--apoio)}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.duplas{display:flex;gap:4px;align-items:flex-end}
+.duplas>button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0;border-radius:10px;font-size:12.5px}
+.duplas>button[aria-pressed=true]{background:var(--suave)}
+.par{display:flex;gap:3px;align-items:flex-end;height:96px}
+.par i{width:11px;border-radius:4px 4px 0 0;min-height:2px}
+.negativo{color:var(--erro)}

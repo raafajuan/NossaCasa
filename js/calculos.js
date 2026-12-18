@@ -195,6 +195,32 @@ export function guardado(db, m) {
   }
   return { total, rendeu, guardou };
 }
+// ---------- avisos do Resumo ----------
+// Fatura que vence em até 5 dias ou já venceu sem pagamento, gasto lançado duas vezes nos
+// últimos 7 dias e categoria do mês 30% (e R$ 50) acima da média dos meses anteriores.
+const dias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+const simples = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export function avisos(db, hoje) {
+  const r = [], atual = mesDe(hoje);
+  for (const c of db.cartoes) for (const f of faturasAbertas(db, c, hoje)) {
+    const vence = vencimento(c, f.mes), d = dias(vence, hoje);
+    if (f.valor && d <= 5) r.push({ tipo: 'fatura', chave: `fatura:${c.id}:${f.mes}`, cartao: c, mes: f.mes, valor: f.valor, vence, dias: d });
+  }
+  const gs = db.gastos.filter((g) => !g.recorrente && g.forma !== 'vale').sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)));
+  gs.forEach((g, i) => {
+    const criado = String(g.criado_em).slice(0, 10);
+    if (!/^\d{4}-\d\d-\d\d$/.test(criado) || dias(hoje, criado) > 7) return;
+    const h = gs.slice(0, i).find((x) => x.data === g.data && cent(x.valor) === cent(g.valor) && (simples(x.descricao) === simples(g.descricao) || x.categoria_id === g.categoria_id));
+    if (h) r.push({ tipo: 'repetido', chave: `rep:${h.id}:${g.id}`, gasto: g, outro: h });
+  });
+  const antes = [1, 2, 3].map((k) => resumoMes(db, atual - k)).filter((x) => x.saiu > 0);
+  if (antes.length >= 2) for (const c of resumoMes(db, atual).categorias) {
+    const media = Math.round(antes.reduce((a, x) => a + (x.categorias.find((y) => y.id === c.id)?.valor || 0), 0) / antes.length);
+    if (media > 0 && c.valor >= media * 1.3 && c.valor - media >= 5000) r.push({ tipo: 'categoria', chave: `cat:${c.id}:${atual}`, id: c.id, valor: c.valor, media, meses: antes.length });
+  }
+  return r;
+}
+
 // Quanto foi para a caixinha no mês, menos o que voltou: sai da sobra, mas não é gasto.
 // Na conta do casal, conta para quem lançou, como no saldo em conta.
 export function guardouNoMes(tudo, quem, m) {

@@ -120,6 +120,20 @@ test('o que vai para a caixinha sai da sobra do mês', () => {
   assert.deepEqual(['Rafael', 'Thayná', 'Casa'].map((p) => C.guardouNoMes(tudo, p, M('2026-12'))), [200000, -20000, 180000]);
   assert.equal(C.guardouNoMes(tudo, 'Rafael', M('2027-01')), 7000);
 });
+test('avisos: fatura perto do vencimento, lançamento repetido e categoria acima da média', () => {
+  const r = (o) => ({ pessoa: 'Rafael', criado_em: '2026-12-17T10:00:00Z', parcelas: 1, ...o });
+  const pix = (id, valor, data, cat = 'a', descricao = 'Mercado', criado = '2026-12-17T10:00:00Z') => r({ id, forma: 'pix', cartao_id: null, valor, data, categoria_id: cat, descricao, criado_em: criado });
+  const db = C.preparar({ cartoes: [{ id: 'nu', fecha: 13, vence: 20 }], contas: [], movimentos: [], entradas: [], pagamentos: [],
+    gastos: [r({ id: 'c', forma: 'cartao', cartao_id: 'nu', valor: 969.97, data: '2026-12-01', primeira_fatura: '2026-12-01', categoria_id: 'b', descricao: 'Loja', criado_em: '2026-12-01T10:00:00Z' }),
+      pix('x', 50, '2026-12-17'), pix('y', 50, '2026-12-17', 'a', 'mercado '), pix('z', 50, '2026-12-16'),
+      pix('o1', 100, '2026-10-05', 'a', 'Feira', '2026-10-05T10:00:00Z'), pix('o2', 100, '2026-11-05', 'a', 'Feira', '2026-11-05T10:00:00Z')] });
+  const a = C.avisos(db, '2026-12-17');
+  assert.deepEqual(a.map((x) => x.chave), ['fatura:nu:' + M('2026-12'), 'rep:x:y', 'cat:a:' + M('2026-12')]);
+  assert.equal(a[0].dias, 3);
+  assert.equal(a[0].valor, 96997);
+  assert.deepEqual(C.avisos(db, '2026-12-30').map((x) => x.tipo), ['fatura', 'categoria']); // venceu sem pagamento; o repetido já passou de 7 dias
+  assert.equal(C.avisos(db, '2026-12-30')[0].dias, -10);
+});
 test('recorrente entra todo mês até o cancelamento', () => {
   const card = { id: UID, fecha: 4, vence: 11 }, criado_em = '2026-12-16T12:00:00Z';
   const db = (fim, ...x) => C.preparar({ cartoes: [card], contas: [], movimentos: [], entradas: [], gastos: [g({ cartao_id: UID, valor: 59.99, descricao: C.textoRecorrente('Academia', fim), criado_em }), ...x] });
