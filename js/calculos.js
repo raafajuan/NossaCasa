@@ -251,13 +251,26 @@ export function visao(tudo, quem) {
     cartoes: tudo.cartoes.filter((c) => { const g = tudo.gastos.filter((x) => x.cartao_id === c.id); return !g.length || g.some(minha); }),
   };
 }
+// Saldo em conta numa data: o mesmo número na tabela do Resumo e na sobra do mês.
+export function saldoNaConta(tudo, quem, ate) {
+  const pessoas = quem === 'Casa' ? ['Rafael', 'Thayná'] : [quem], casal = quem === 'Casa' ? tudo.contas.filter((c) => ehCorrente(c) && c.dono === 'Casal') : [];
+  return pessoas.reduce((a, p) => a + saldoEmConta(tudo, p, ate).saldo, 0) + casal.reduce((a, c) => a + conta(tudo, c.id, ate).saldo, 0);
+}
+// Sobra do mês: é o saldo em conta (o de hoje; em mês passado, o do último dia). As outras partes
+// explicam o caminho de entrou - saiu - caixinha até ele. Em mês futuro é só a previsão.
+export function sobraDoMes(tudo, quem, m, hoje) {
+  const db = visao(tudo, quem), r = resumoMes(db, m), guardou = guardouNoMes(tudo, quem, m), doMes = r.sobra - guardou, atual = mesDe(hoje);
+  if (m > atual) return { valor: doMes, guardou, anterior: 0, aberto: 0, outros: 0 };
+  const valor = saldoNaConta(tudo, quem, m === atual ? hoje : diaDoMes(m, 31)), anterior = saldoNaConta(tudo, quem, diaDoMes(m - 1, 31));
+  const aberto = db.cartoes.reduce((a, c) => a + emAberto(db, c.id, m), 0);
+  return { valor, guardou, anterior, aberto, outros: valor - doMes - anterior - aberto };
+}
 // Guardado, em conta e vale-presente de hoje, e o que falta pagar das faturas que vencem no mês m.
 export function saldos(tudo, quem, hoje, m) {
   const db = visao(tudo, quem), soma = (l) => l.reduce((a, x) => a + x, 0), de = (f) => soma(db.contas.filter(f).map((c) => conta(db, c.id).saldo));
-  const pessoas = quem === 'Casa' ? ['Rafael', 'Thayná'] : [quem];
   return {
     guardado: de((c) => !ehCorrente(c)),
-    corrente: soma(pessoas.map((p) => saldoEmConta(tudo, p, hoje).saldo)) + de((c) => ehCorrente(c) && c.dono === 'Casal'),
+    corrente: saldoNaConta(tudo, quem, hoje),
     fatura: soma(db.cartoes.map((c) => emAberto(db, c.id, m))),
     vale: vale(db).saldo,
   };

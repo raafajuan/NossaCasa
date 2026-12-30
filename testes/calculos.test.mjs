@@ -130,6 +130,20 @@ test('fatura paga mostra as compras dos dois e compara com o valor pago', () => 
   assert.deepEqual([f.pago, f.total, f.data, f.quitada], [20000, 18999, '2026-12-20', true]);
   assert.deepEqual(f.itens.map((x) => [x.g.id, x.fora]), [['a', false], ['b', false], ['c', true]]);
 });
+test('sobra do mês é igual ao saldo em conta, com a diferença explicada', () => {
+  const UID = '11111111-1111-4111-8111-111111111111', r = (o) => ({ pessoa: 'Thayná', criado_em: o.data + 'T10:00:00Z', ...o });
+  const tudo = C.preparar({ cartoes: [{ id: UID, fecha: 13, vence: 20 }], contas: [{ id: 'cx', dono: 'Thayná', tipo: 'guardado' }, { id: 'cc', dono: 'Casal', tipo: 'corrente' }],
+    entradas: [r({ tipo: 'Salário', valor: 5000, data: '2026-12-05' }), r({ tipo: 'Salário', valor: 100, data: '2026-11-05' })],
+    movimentos: [r({ conta_id: 'cx', tipo: 'guardei', valor: 1000, data: '2026-12-06' }), r({ conta_id: 'cc', tipo: 'saldo', valor: 10, data: '2026-12-06' })],
+    gastos: [g(r({ cartao_id: UID, valor: 1000, data: '2026-12-02', primeira_fatura: '2026-12-01', descricao: 'Compras' }))] });
+  const s = (m, h = '2026-12-30', q = 'Thayná') => C.sobraDoMes(tudo, q, M(m), h);
+  assert.deepEqual(s('2026-12'), { valor: 410000, guardou: 100000, anterior: 10000, aberto: 100000, outros: 0 });
+  tudo.pagamentos.push({ id: 'p', pessoa: 'Thayná', valor: 1050, data: '2026-12-20', criado_em: '2026-12-20T10:00:00Z', cartao_id: UID, mes: M('2026-12'), quita: true });
+  assert.deepEqual(s('2026-12'), { valor: 305000, guardou: 100000, anterior: 10000, aberto: 0, outros: -5000 });
+  assert.equal(s('2026-12').valor, C.saldos(tudo, 'Thayná', '2026-12-30', M('2026-12')).corrente);
+  assert.equal(s('2026-12', '2026-12-30', 'Casa').valor, C.saldos(tudo, 'Casa', '2026-12-30', M('2026-12')).corrente);
+  assert.deepEqual([s('2027-01', '2027-01-02').valor, s('2027-01', '2027-01-02').anterior, s('2026-12', '2027-01-02').valor], [305000, 305000, 305000]);
+});
 test('avisos: fatura perto do vencimento, lançamento repetido e categoria acima da média', () => {
   const r = (o) => ({ pessoa: 'Rafael', criado_em: '2026-12-17T10:00:00Z', parcelas: 1, ...o });
   const pix = (id, valor, data, cat = 'a', descricao = 'Mercado', criado = '2026-12-17T10:00:00Z') => r({ id, forma: 'pix', cartao_id: null, valor, data, categoria_id: cat, descricao, criado_em: criado });

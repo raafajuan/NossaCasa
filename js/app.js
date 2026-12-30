@@ -112,13 +112,13 @@ function avisos() {
 
 // Entradas e saídas dos últimos meses até o da tela; começa no primeiro mês com lançamento.
 function entradasSaidas() {
-  const ks = Array.from({ length: 6 }, (_, i) => S.mes - 5 + i).map((k) => { const r = C.resumoMes(db, k), g = C.guardouNoMes(tudo, pessoa, k); return { k, entrou: r.entrou, saiu: r.saiu, sobra: r.sobra - g }; });
+  const ks = Array.from({ length: 6 }, (_, i) => S.mes - 5 + i).map((k) => { const r = C.resumoMes(db, k); return { k, entrou: r.entrou, saiu: r.saiu, sobra: C.sobraDoMes(tudo, pessoa, k, hoje()).valor }; });
   while (ks.length && !ks[0].entrou && !ks[0].saiu && !ks[0].sobra) ks.shift();
   if (ks.length < 2) return '';
   const maior = Math.max(1, ...ks.map((x) => Math.max(x.entrou, x.saiu))), curto = (v) => (v < 0 ? '−' : '') + (Math.abs(v) >= 100000 ? (Math.abs(v) / 100000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : Math.round(Math.abs(v) / 100).toLocaleString('pt-BR'));
   return `<section style="gap:12px"><h2>Entradas e saídas</h2><div class="legenda"><span><i style="background:${TONS[0]}"></i>Entrou</span><span><i style="background:${TONS[3]}"></i>Saiu</span></div>
     <div class="duplas">${ks.map((x) => `<button data-a="irMes" data-v="${x.k}" aria-pressed="${x.k === S.mes}" aria-label="${inicial(C.nomeMes(x.k))}: entrou ${C.reais(x.entrou)}, saiu ${C.reais(x.saiu)}, sobra ${C.reais(x.sobra)}" title="Entrou ${C.reais(x.entrou)}, saiu ${C.reais(x.saiu)}"><span class="par"><i style="height:${(x.entrou / maior) * 100}%;background:${TONS[0]}"></i><i style="height:${(x.saiu / maior) * 100}%;background:${TONS[3]}"></i></span><span class="apoio">${C.nomeMes(x.k).slice(0, 3)}</span><b class="${x.sobra < 0 ? 'negativo' : ''}">${curto(x.sobra)}</b></button>`).join('')}</div>
-    <p class="apoio menor">Embaixo de cada mês, a sobra em reais, já sem o que foi para a caixinha. Toque em um mês para ver o resumo dele.</p></section>`;
+    <p class="apoio menor">Embaixo de cada mês, a sobra em reais: o saldo em conta no fim dele. Toque em um mês para ver o resumo dele.</p></section>`;
 }
 
 // x: item de uma fatura (mostra a parcela); sem x: lançamento inteiro.
@@ -253,15 +253,16 @@ const telas = {
 
   mes() {
     const m = S.mes, atual = C.mesDe(hoje()), r = C.resumoMes(db, m), maior = r.categorias[0]?.valor || 1;
-    const guardou = C.guardouNoMes(tudo, pessoa, m), sobra = r.sobra - guardou, posto = Math.max(0, guardou), base = Math.max(r.entrou + Math.max(0, -guardou), r.saiu + posto) || 1;
-    const rotulo = sobra < 0 ? (r.sobra < 0 ? 'Gastos acima do que entrou' : 'Guardado acima do que sobrou') : m === atual ? 'Sobra até agora' : m > atual ? 'Sobra prevista' : 'Sobrou';
+    const s = C.sobraDoMes(tudo, pessoa, m, hoje()), guardou = s.guardou, sobra = s.valor, posto = Math.max(0, guardou), base = Math.max(r.entrou + Math.max(0, -guardou), r.saiu + posto) || 1;
+    const rotulo = sobra < 0 && m <= atual ? 'Conta no negativo' : sobra < 0 ? (r.sobra < 0 ? 'Gastos acima do que entrou' : 'Guardado acima do que sobrou') : m === atual ? 'Sobra até agora' : m > atual ? 'Sobra prevista' : 'Sobrou';
     return `${topo('Resumo do mês', { mes: true })}<main>
     ${avisos()}${resumo()}
     <section style="gap:14px"><div><div class="apoio">${rotulo}</div><div class="numero">${C.reais(Math.abs(sobra))}</div></div>
     ${r.entrou || r.saiu || guardou ? `<div class="barra" style="display:flex" role="img" aria-label="Saiu ${C.reais(r.saiu)}${posto ? ` e ${C.reais(posto)} foram guardados` : ''}, de ${C.reais(r.entrou)} que entraram"><i style="border-radius:0;width:${(r.saiu / base) * 100}%"></i><i style="border-radius:0;background:#8C9EEB;width:${(posto / base) * 100}%"></i></div>` : ''}
     <div class="entre"><div><span class="apoio">Saiu</span> <b>${C.reais(r.saiu)}</b></div><div><span class="apoio">Entrou</span> <b>${C.reais(r.entrou)}</b></div></div>
     ${guardou ? `<div><span class="apoio">${guardou > 0 ? 'Foi para a caixinha' : 'Voltou da caixinha'}</span> <b>${C.reais(Math.abs(guardou))}</b></div>` : ''}
-    <p class="apoio menor">Compras no cartão entram no mês em que a fatura vence.</p></section>
+    ${[[s.anterior, `Já estava na conta em ${C.nomeMes(m - 1)}`], [s.aberto, 'Fatura do mês ainda não paga'], [s.outros, 'Outros pagamentos e ajustes']].filter(([v]) => v).map(([v, t]) => `<div class="entre"><span class="apoio">${t}</span><b>${v < 0 ? '−' : '+'} ${C.reais(Math.abs(v))}</b></div>`).join('')}
+    <p class="apoio menor">${m > atual ? '' : m === atual ? 'A sobra é o saldo em conta de hoje. ' : 'A sobra é o saldo em conta no fim do mês. '}Compras no cartão entram no mês em que a fatura vence.${s.outros ? ' Outros pagamentos e ajustes: correção de saldo ou fatura paga com valor diferente das compras. Veja em Cartões, Faturas pagas.' : ''}</p></section>
     ${entradasSaidas()}
     <section style="gap:4px"><div class="entre"><h2>Para onde foi</h2><a class="link" href="#categorias">Editar categorias</a></div>
     ${r.categorias.map((c) => `<div class="categoria"><button data-a="abrir" data-v="${c.id}" aria-expanded="${S.aberta === c.id}"><span class="entre forte"><span>${esc(nome('categorias', c.id))}</span><span>${C.reais(c.valor)}</span></span><i style="width:${(c.valor / maior) * 100}%"></i></button>
