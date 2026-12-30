@@ -74,7 +74,7 @@ export const faturaDe = (db, cartaoId, m) => gastosDoMes(db, m).filter((x) => x.
 
 // Parcela que já tinha vencido quando a compra parcelada foi lançada no app ("já pagas"):
 // foi paga antes do controle começar, então não pesa em nenhum mês.
-function pagaAntesDoApp(db, { g }, m) {
+export function pagaAntesDoApp(db, { g }, m) {
   if (g.forma !== 'cartao' || (g.parcelas < 2 && !g.recorrente)) return false;
   return venceuAntesDeLancar(db, g, m);
 }
@@ -107,6 +107,17 @@ export function parcelaPaga(db, g, m) {
   if (!cartao) return false;
   return venceuAntesDeLancar(db, g, m) || (db.todosPagamentos || []).some((p) => p.quita && p.cartao_id === cartao.id && p.mes === m
     && (p.data >= fechamento(cartao, m) || String(g.criado_em) <= String(p.criado_em)));
+}
+// Faturas com pagamento registrado por quem está na tela, da mais nova para a mais antiga. As compras
+// vêm de `tudo`, porque o pagamento é da fatura inteira, mesmo com compras da outra pessoa.
+export function faturasPagas(tudo, pagamentos) {
+  const mapa = new Map();
+  for (const p of pagamentos) mapa.set(`${p.cartao_id}:${p.mes}`, [...(mapa.get(`${p.cartao_id}:${p.mes}`) || []), p]);
+  return [...mapa.values()].map((ps) => {
+    const { cartao_id, mes } = ps[0], itens = faturaDe(tudo, cartao_id, mes).map((x) => ({ ...x, fora: pagaAntesDoApp(tudo, x, mes) }));
+    const pago = ps.reduce((a, p) => a + cent(p.valor), 0), total = itens.reduce((a, x) => a + x.valor, 0);
+    return { cartao_id, mes, pagamentos: ps, itens, pago, total, data: ps.map((p) => p.data).sort().at(-1), quitada: ps.some((p) => p.quita) };
+  }).sort((a, b) => b.data.localeCompare(a.data));
 }
 export function emAberto(db, cartaoId, m) {
   const pagos = (db.pagamentos || []).filter((p) => p.cartao_id === cartaoId && p.mes === m), quitou = pagos.filter((p) => p.quita).map((p) => String(p.criado_em)).sort().at(-1) || '';

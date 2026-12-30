@@ -198,6 +198,23 @@ function formPagar() {
     <button class="botao">Salvar pagamento</button>${p.id ? '<button type="button" class="botao apagar" data-a="apagarPag">Excluir pagamento</button>' : ''}
     <button type="button" class="link" data-a="fechaForm">Cancelar</button></form>`;
 }
+// Fatura já paga: abre e mostra as compras que estavam nela e se o valor pago bate com elas.
+function faturaPaga(f) {
+  const id = `paga:${f.cartao_id}:${f.mes}`, aberta = S.fatura === id, ref = C.mesDe(hoje()), dif = f.pago - f.total;
+  const outra = pessoa === CASA ? [] : f.itens.filter((x) => x.g.pessoa !== pessoa), fora = f.itens.filter((x) => x.fora), soma = (l) => l.reduce((a, x) => a + x.valor, 0);
+  const item = (x) => (outra.includes(x) ? linhaGasto(x.g, x).replace(/^<button class="linha"[^>]*>/, '<div class="linha">').replace(/<\/button>$/, '</div>') : linhaGasto(x.g, x));
+  const notas = [
+    outra.length && `${C.reais(soma(outra))} são de ${esc(outra[0].g.pessoa)}. Esse valor foi pago junto, mas não entra no "Saiu" de ${esc(pessoa)}.`,
+    fora.length && `${C.reais(soma(fora))} foram lançados no app depois do vencimento e não entram no "Saiu" do mês: ${fora.map((x) => esc(x.g.descricao)).join(', ')}.`,
+    dif > 0 && `Foram pagos ${C.reais(dif)} a mais do que as compras lançadas. Pode faltar lançar alguma compra.`,
+    dif < 0 && f.quitada && `As compras lançadas somam ${C.reais(-dif)} a mais do que foi pago.`,
+  ].filter(Boolean);
+  return `<div><button class="linha" data-a="fatura" data-v="${id}" aria-expanded="${aberta}"><span class="meio"><b class="forte">${esc(tudo.cartoes.find((c) => c.id === f.cartao_id)?.nome ?? 'Cartão')}, ${C.nomeMes(f.mes, ref)}</b><br><span class="menor apoio">${f.quitada ? 'Paga' : 'Paga em parte'} em ${dataCurta(f.data)}. <span style="color:var(--azul)">${aberta ? 'Fechar' : 'Ver compras'}</span></span></span><b class="forte">${C.reais(f.pago)}</b></button>
+    ${aberta ? `<div class="dentro">${f.itens.length ? `<div>${f.itens.map(item).join('')}</div>` : '<p class="apoio">Nenhuma compra lançada nesta fatura.</p>'}
+      <div class="entre"><span>Compras lançadas</span><b>${C.reais(f.total)}</b></div><div class="entre"><span>Valor pago</span><b>${C.reais(f.pago)}</b></div>
+      ${notas.map((n) => `<p class="apoio menor">${n}</p>`).join('')}
+      ${f.pagamentos.map((p) => `<button class="link" style="align-self:flex-start" data-a="editPag" data-v="${p.id}">Editar pagamento${f.pagamentos.length > 1 ? ` de ${dataCurta(p.data)}, ${C.reais(C.cent(p.valor))}` : ''}</button>`).join('')}</div>` : ''}</div>`;
+}
 function linhaExtrato(l) {
   const x = l.x, [texto, acao] = {
     entrada: () => [x.tipo + (x.descricao ? `, ${x.descricao}` : ''), 'editEntrada'], gasto: () => [x.descricao, 'editGasto'],
@@ -311,12 +328,12 @@ const telas = {
       ${aberta ? `<div style="padding:2px 16px 12px">${itens.map((x) => linhaGasto(x.g, x)).join('') || '<p class="apoio" style="padding-top:12px">Nenhuma compra nesta fatura.</p>'}</div>` : ''}</div>`;
     };
     const ativos = recorrentesVivos().filter((g) => g.fim == null);
-    const pagas = db.pagamentos.filter((x) => lista.some((c) => c.id === x.cartao_id)).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 6);
+    const pagas = C.faturasPagas(tudo, db.pagamentos.filter((x) => lista.some((c) => c.id === x.cartao_id)));
     return `${topo('Cartões de crédito')}<main>${db.cartoes.length > 1 ? `<div class="abas">${opcoes([['todos', 'Todos'], ...db.cartoes.map((c) => [c.id, c.nome])], S.filtro, 'filtro')}</div>` : ''}
     <section class="solta"><h2>Faturas</h2>${lista.flatMap((c) => C.faturasAbertas(db, c, h).map((f) => fatura(c, f))).join('')}</section>
     ${S.pagar?.id ? formPagar() : ''}
-    ${pagas.length ? `<section style="gap:0"><h2>Faturas pagas</h2>${pagas.map((x) => linhaExtrato({ tipo: 'pagamento', x, data: x.data, valor: -C.cent(x.valor) })).join('')}</section>` : ''}
-    <a class="linha cartao-branco p16" style="border:0" href="#recorrentes"><span class="meio"><b class="forte">Assinaturas e recorrentes</b><br><span class="menor apoio">${ativos.length ? `${ativos.length === 1 ? '1 ativa' : ativos.length + ' ativas'}, ${C.reais(ativos.reduce((a, g) => a + C.cent(g.valor), 0))} por mês` : 'Academia, internet e outros gastos fixos'}</span></span><span class="apoio">${svg(I.vai)}</span></a>
+    ${pagas.length ? `<section style="gap:0"><h2>Faturas pagas</h2>${pagas.map(faturaPaga).join('')}</section>` : ''}
+    <a class="linha cartao-branco p16" style="border:0;color:inherit;text-decoration:none" href="#recorrentes"><span class="meio"><b class="forte">Assinaturas e recorrentes</b><br><span class="menor apoio">${ativos.length ? `${ativos.length === 1 ? '1 ativa' : ativos.length + ' ativas'}, ${C.reais(ativos.reduce((a, g) => a + C.cent(g.valor), 0))} por mês` : 'Academia, internet e outros gastos fixos'}</span></span><span class="apoio">${svg(I.vai)}</span></a>
     <section style="gap:12px"><div><h2>Parcelas que ainda faltam</h2><div class="numero medio">${C.reais(compras.reduce((a, x) => a + x.s.valorFalta, 0))}</div></div>
     ${meses.length ? `<div class="grafico">${meses.map(([m, v]) => `<div><b>${Math.round(v / 100).toLocaleString('pt-BR')}</b><i style="height:${(v / maior) * 84}px"></i><span class="apoio">${C.nomeMes(m).slice(0, 3)}</span></div>`).join('')}</div>` : ''}</section>
     ${compras.length ? `<section class="solta"><h2>Compras parceladas</h2>${compras.map(({ g, s }) => `<button class="cartao-branco" data-a="editGasto" data-v="${g.id}"><div class="p16" style="padding-bottom:12px"><div class="entre" style="font-size:16px;font-weight:700"><span>${esc(g.descricao)}</span><span>${C.reais(s.falta.at(-1).valor)} por mês</span></div><div class="entre menor apoio"><span>${esc(catDe(g))}</span><span>${esc(nome('cartoes', g.cartao_id))}</span></div></div>

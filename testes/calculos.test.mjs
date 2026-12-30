@@ -120,6 +120,16 @@ test('o que vai para a caixinha sai da sobra do mês', () => {
   assert.deepEqual(['Rafael', 'Thayná', 'Casa'].map((p) => C.guardouNoMes(tudo, p, M('2026-12'))), [200000, -20000, 180000]);
   assert.equal(C.guardouNoMes(tudo, 'Rafael', M('2027-01')), 7000);
 });
+test('fatura paga mostra as compras dos dois e compara com o valor pago', () => {
+  const UID = '11111111-1111-4111-8111-111111111111', card = { id: UID, fecha: 13, vence: 20 };
+  const compra = (id, pessoa, valor, criado = '2026-12-10T10:00:00Z', parcelas = 1) => g({ id, pessoa, valor, parcelas, cartao_id: UID, data: '2026-12-02', primeira_fatura: '2026-12-01', descricao: id, criado_em: criado });
+  const pg = (valor, data, quita) => ({ id: 'p' + data, pessoa: 'Thayná', forma: 'debito', cartao_id: null, valor, data, criado_em: data + 'T10:00:00Z', descricao: C.textoPagamento({ cartao_id: UID, mes: M('2026-12'), quita }) });
+  const tudo = C.preparar({ cartoes: [card], contas: [], movimentos: [], entradas: [], gastos: [compra('a', 'Thayná', 100), compra('b', 'Rafael', 59.99), compra('c', 'Thayná', 60, '2026-12-28T10:00:00Z', 2), pg(50, '2026-12-19', false), pg(150, '2026-12-20', true)] });
+  const [f, ...resto] = C.faturasPagas(tudo, C.visao(tudo, 'Thayná').pagamentos);
+  assert.equal(resto.length, 0);
+  assert.deepEqual([f.pago, f.total, f.data, f.quitada], [20000, 18999, '2026-12-20', true]);
+  assert.deepEqual(f.itens.map((x) => [x.g.id, x.fora]), [['a', false], ['b', false], ['c', true]]);
+});
 test('avisos: fatura perto do vencimento, lançamento repetido e categoria acima da média', () => {
   const r = (o) => ({ pessoa: 'Rafael', criado_em: '2026-12-17T10:00:00Z', parcelas: 1, ...o });
   const pix = (id, valor, data, cat = 'a', descricao = 'Mercado', criado = '2026-12-17T10:00:00Z') => r({ id, forma: 'pix', cartao_id: null, valor, data, categoria_id: cat, descricao, criado_em: criado });
